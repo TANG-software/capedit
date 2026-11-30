@@ -1,4 +1,4 @@
-/* Patralekh runtime config — edit this file after deploying.
+/* StarEdit runtime config — edit this file after deploying.
  *
  * Google Drive (optional). Projects and their media are always saved in the
  * browser; connecting Drive adds a second home for them, inside the user's own
@@ -14,6 +14,6 @@
  *
  * Scope used: drive.file — the app can only see files it created itself.
  */
-window.PATRALEKH_CONFIG = {
+window.STAREDIT_CONFIG = {
   driveClientId: '',
 };

@@ -1,4 +1,4 @@
-# CapEdit
+# StarEdit
 
 A browser video editor with word-level auto captions. Light three-pane workspace,
 full-width timeline, transcript you can edit line by line.
@@ -26,8 +26,8 @@ record references them by id (so a file used twice is stored once).
 **The user's Google Drive** — optional. With an OAuth client id in `config.js`,
 the "Connect Google Drive" button signs the user in with Google Identity Services
 (scope `drive.file`, so the app only ever sees files it created itself) and the
-browser talks to the Drive API directly. Projects are written to a `Patralekh`
-folder as `<name>.patra.json`, with each media file uploaded alongside and
+browser talks to the Drive API directly. Projects are written to a `StarEdit`
+folder as `<name>.staredit.json`, with each media file uploaded alongside and
 referenced by its Drive id. There is no server of ours in the path.
 
 ### Turning Drive on
@@ -38,7 +38,7 @@ referenced by its Drive id. There is no server of ours in the path.
 4. Credentials → OAuth client ID → Web application
 5. Authorised JavaScript origins: your site, e.g. `https://tang-software.github.io`
    and `http://localhost:8787`. Leave redirect URIs empty — this flow has none.
-6. Paste the client id into `config.js` (`window.PATRALEKH_CONFIG.driveClientId`)
+6. Paste the client id into `config.js` (`window.STAREDIT_CONFIG.driveClientId`)
 
 Until that is done the button reads "Drive not configured" and everything else
 works normally. Note `drive.file` is a non-sensitive scope, so a consent screen

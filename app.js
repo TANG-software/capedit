@@ -4014,7 +4014,8 @@ const DRIVE = {
   exp: 0,
   folder: null,
   get clientId() {
-    return (window.PATRALEKH_CONFIG && window.PATRALEKH_CONFIG.driveClientId) || '';
+    const c = window.STAREDIT_CONFIG || window.PATRALEKH_CONFIG || {};
+    return c.driveClientId || '';
   },
   configured() {
     return !!this.clientId;
@@ -4062,7 +4063,7 @@ const DRIVE = {
   },
   async ensureFolder() {
     if (this.folder) return this.folder;
-    const q = encodeURIComponent("name='Patralekh' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+    const q = encodeURIComponent("name='StarEdit' and mimeType='application/vnd.google-apps.folder' and trashed=false");
     const r = await this.api('/drive/v3/files?q=' + q + '&fields=files(id,name)');
     const j = await r.json();
     if (j.files && j.files.length) {
@@ -4072,7 +4073,7 @@ const DRIVE = {
     const c = await this.api('/drive/v3/files?fields=id', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Patralekh', mimeType: 'application/vnd.google-apps.folder' }),
+      body: JSON.stringify({ name: 'StarEdit', mimeType: 'application/vnd.google-apps.folder' }),
     });
     const cj = await c.json();
     this.folder = cj.id;
@@ -4096,19 +4097,19 @@ const DRIVE = {
       mediaOut.push({ id: m.id, name: m.name, kind: m.kind, type: f.type, duration: m.duration, w: m.w, h: m.h, driveId: up.id });
     }
     const payload = {
-      app: 'Patralekh',
+      app: 'StarEdit',
       version: 2,
       name: rec.name,
       updated: Date.now(),
       state: JSON.parse(rec.json),
       media: mediaOut,
     };
-    const up = await this.uploadBlob((rec.name || 'project') + '.patra.json', 'application/json', new Blob([JSON.stringify(payload)], { type: 'application/json' }), [folder]);
+    const up = await this.uploadBlob((rec.name || 'project') + '.staredit.json', 'application/json', new Blob([JSON.stringify(payload)], { type: 'application/json' }), [folder]);
     return up;
   },
   async listProjects() {
     const folder = await this.ensureFolder();
-    const q = encodeURIComponent("'" + folder + "' in parents and trashed=false and name contains '.patra.json'");
+    const q = encodeURIComponent("'" + folder + "' in parents and trashed=false and name contains '.json'");
     const r = await this.api('/drive/v3/files?q=' + q + '&fields=files(id,name,modifiedTime,size)&orderBy=modifiedTime desc&pageSize=50');
     const j = await r.json();
     return j.files || [];

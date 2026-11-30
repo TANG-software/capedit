@@ -1,6 +1,6 @@
 {
-  "name": "CapEdit — free video editor",
-  "short_name": "CapEdit",
+  "name": "StarEdit — video editor",
+  "short_name": "StarEdit",
   "description": "Free, offline, high quality video editor for India",
   "start_url": "./index.html",
   "display": "standalone",
