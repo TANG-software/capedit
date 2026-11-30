@@ -20,6 +20,18 @@ the right, and the timeline height — double-click any handle to reset. Each si
 panel collapses with its `‹` / `›` button, and the `⤢` button in the top bar
 hides both for a clean preview. The arrangement is remembered per browser.
 
+## Cutting
+
+The timeline clips carry a **filmstrip** (a frame from the video, the picture
+itself for stills) or a **waveform** for audio, so you can see what you are
+cutting. Trim by dragging either edge, or use the numeric **In / Out** fields in
+Adjust, or the two one-click buttons: *Start → playhead* and *End → playhead*.
+
+**Sections.** Any video or audio file can be used more than once. The `⌗` button
+on a media tile opens a section picker: scrub the in and out points, see the
+length, and add just that piece as its own clip. Importing several files at once
+lays them end to end rather than stacking them at the playhead.
+
 ## Clip tools
 
 Crop (four edges, per clip), freeze frame (captures the frame under the playhead

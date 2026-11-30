@@ -255,6 +255,83 @@ const stageWrap = $('#stageWrap');
 
 /* ------------------------------------------------------------------ media */
 
+/* A still strip per media: a frame for video, the picture for images, a
+   waveform for audio. Used as the repeating background of timeline clips. */
+async function makeStrip(m) {
+  try {
+    if (m.kind === 'image') {
+      m.strip = m.url;
+      return;
+    }
+    if (m.kind === 'video') {
+      const v = document.createElement('video');
+      v.src = m.url;
+      v.muted = true;
+      v.playsInline = true;
+      await new Promise((res) => {
+        v.onloadeddata = res;
+        v.onerror = res;
+        setTimeout(res, 1200);
+        v.load();
+      });
+      try {
+        v.currentTime = Math.min(1, (v.duration || 2) * 0.35);
+        await new Promise((res) => {
+          v.onseeked = res;
+          setTimeout(res, 700);
+        });
+      } catch (e) {}
+      const h = 64;
+      const w = Math.max(24, Math.round((h * (v.videoWidth || 16)) / (v.videoHeight || 9)));
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      c.getContext('2d').drawImage(v, 0, 0, w, h);
+      m.strip = c.toDataURL('image/jpeg', 0.6);
+      return;
+    }
+    if (m.kind === 'audio') {
+      const buf = await decodeBlobAudio(m.blob);
+      const d = buf.getChannelData(0);
+      const bars = 320;
+      const step = Math.max(1, Math.floor(d.length / bars));
+      const peaks = new Float32Array(bars);
+      let max = 0.0001;
+      for (let i = 0; i < bars; i++) {
+        let peak = 0;
+        for (let j = 0; j < step; j += 8) {
+          const v2 = Math.abs(d[i * step + j] || 0);
+          if (v2 > peak) peak = v2;
+        }
+        peaks[i] = peak;
+        if (peak > max) max = peak;
+      }
+      const c = document.createElement('canvas');
+      c.width = bars;
+      c.height = 60;
+      const g = c.getContext('2d');
+      g.fillStyle = 'rgba(255,255,255,.78)';
+      for (let i = 0; i < bars; i++) {
+        const hh = Math.max(1, (peaks[i] / max) * 56);
+        g.fillRect(i, 30 - hh / 2, 1, hh);
+      }
+      m.strip = c.toDataURL('image/png');
+    }
+  } catch (e) {
+    m.strip = '';
+  }
+}
+
+/* once a strip exists, repaint the timeline so the clip shows it */
+function afterStrip(m) {
+  makeStrip(m).then(() => {
+    try {
+      renderTimeline();
+      if (activeTab === 'media') renderPanel();
+    } catch (e) {}
+  });
+}
+
 function addMediaFromFile(file) {
   return new Promise((resolve) => {
     const kind = file.type.startsWith('video') ? 'video' : file.type.startsWith('audio') ? 'audio' : file.type.startsWith('image') ? 'image' : null;
@@ -265,6 +342,7 @@ function addMediaFromFile(file) {
       const im = new Image();
       im.onload = () => {
         media[id] = { id, kind, name: file.name, url, blob: file, duration: 5, w: im.naturalWidth, h: im.naturalHeight };
+        afterStrip(media[id]);
         resolve(id);
       };
       im.onerror = () => resolve(null);
@@ -277,6 +355,7 @@ function addMediaFromFile(file) {
       v.onloadedmetadata = () => {
         const d = isFinite(v.duration) && v.duration > 0 ? v.duration : 10;
         media[id] = { id, kind, name: file.name, url, blob: file, duration: d, w: v.videoWidth || 0, h: v.videoHeight || 0 };
+        afterStrip(media[id]);
         resolve(id);
       };
       v.onerror = () => resolve(null);
@@ -582,7 +661,11 @@ function lookStr(clip) {
 
 function filterStr(clip) {
   const a = clip.adj || { b: 1, c: 1, s: 1, h: 0 };
-  return `brightness(${a.b}) contrast(${a.c}) saturate(${a.s}) hue-rotate(${a.h}deg) ${lookStr(clip)}`.trim();
+  const look = lookStr(clip);
+  // an identity filter still forces Skia down the slow path, so say 'none'
+  const plain = a.b === 1 && a.c === 1 && a.s === 1 && !a.h && (!clip.filter || clip.filter === 'none');
+  if (plain && (!look || look === 'none')) return 'none';
+  return `brightness(${a.b}) contrast(${a.c}) saturate(${a.s}) hue-rotate(${a.h}deg) ${look}`.trim();
 }
 
 /* entry transition: works when the clip overlaps the one before it */
@@ -1077,7 +1160,18 @@ let lastTs = 0;
 let rafId = null;
 let onEndCallback = null;
 
+/* The loop used to run forever at 60 fps even when paused, re-syncing every
+   media element on each frame. Now it only spins while playing, and any edit
+   asks for exactly one frame. */
+let needFrame = false;
+
+function requestRender() {
+  needFrame = true;
+  if (!rafId) rafId = requestAnimationFrame(loop);
+}
+
 function loop(ts) {
+  rafId = 0;
   if (!lastTs) lastTs = ts;
   const dt = Math.min(0.1, (ts - lastTs) / 1000);
   lastTs = ts;
@@ -1097,7 +1191,8 @@ function loop(ts) {
   renderFrame(t);
   updatePlayhead();
   updateTimeLabel();
-  rafId = requestAnimationFrame(loop);
+  needFrame = false;
+  if (playing) rafId = requestAnimationFrame(loop);
 }
 
 function play() {
@@ -1109,12 +1204,14 @@ function play() {
   playing = true;
   lastTs = 0;
   $('#btnPlay').textContent = '❚❚';
+  if (!rafId) rafId = requestAnimationFrame(loop);
 }
 
 function pause() {
   playing = false;
   $('#btnPlay').textContent = '▶';
   syncElements(t, false);
+  requestRender();
 }
 
 function togglePlay() {
@@ -1124,6 +1221,7 @@ function togglePlay() {
 function seek(time) {
   t = clamp(time, 0, projectDuration());
   if (!playing) syncElements(t, false);
+  requestRender();
   renderFrame(t);
   updatePlayhead();
   updateTimeLabel();
@@ -1210,13 +1308,23 @@ function renderAll() {
   renderTimeline();
   renderPanel();
   layoutStage();
-  renderFrame(t);
-  updateTimeLabel();
+  requestRender();
 }
 
+let _lastNow = '';
+let _lastTotal = '';
+
 function updateTimeLabel() {
-  $('#timeNow').textContent = fmt(t);
-  $('#timeTotal').textContent = fmt(projectDuration());
+  const now = fmt(t);
+  const total = fmt(projectDuration());
+  if (now !== _lastNow) {
+    _lastNow = now;
+    $('#timeNow').textContent = now;
+  }
+  if (total !== _lastTotal) {
+    _lastTotal = total;
+    $('#timeTotal').textContent = total;
+  }
 }
 
 function updatePlayhead() {
@@ -1276,6 +1384,9 @@ function renderTimeline() {
       el.dataset.id = c.id;
       const label = c.kind === 'text' ? (c.text && c.text.str) || 'Text' : c.name || c.kind;
       el.innerHTML =
+        (media[c.mediaId] && media[c.mediaId].strip
+          ? `<div class="strip" style="background-image:url(${media[c.mediaId].strip})"></div>`
+          : '') +
         `<div class="clipIn">` +
         `<span class="ci">${
           c.kind === 'text' ? 'T' : c.kind === 'sticker' ? '★' : c.kind === 'background' ? '▦' : c.kind === 'video' ? '▶' : c.kind === 'audio' ? '♪' : '▣'
@@ -1634,11 +1745,15 @@ function noSel(msg) {
 function mediaPanel() {
   const items = Object.values(media)
     .map(
-      (m) => `<button class="mi" data-mid="${m.id}">
-      <span class="mik">${m.kind === 'video' ? '▶' : m.kind === 'audio' ? '♪' : '▣'}</span>
-      <span class="min">${escapeHtml(m.name.slice(0, 18))}</span>
-      <span class="mid">${m.kind === 'image' ? 'image' : m.duration.toFixed(1) + 's'}</span>
-    </button>`
+      (m) => `<div class="mwrap">
+      <button class="mi" data-mid="${m.id}" title="Add the whole clip">
+        ${m.strip ? `<span class="mthumb" style="background-image:url(${m.strip})"></span>` : ''}
+        <span class="mik">${m.kind === 'video' ? '▶' : m.kind === 'audio' ? '♪' : '▣'}</span>
+        <span class="min">${escapeHtml(m.name.slice(0, 16))}</span>
+        <span class="mid">${m.kind === 'image' ? 'image' : m.duration.toFixed(1) + 's'}</span>
+      </button>
+      ${m.kind === 'image' ? '' : `<button class="mrange" data-range="${m.id}" title="Add just a section">⌗</button>`}
+    </div>`
     )
     .join('');
   setTimeout(() => {
@@ -1658,6 +1773,7 @@ function mediaPanel() {
         );
       })
       .catch(() => {});
+    $$('[data-range]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); openRange(b.dataset.range); }));
     $$('.mi').forEach((b) =>
       b.addEventListener('click', () => {
         addClipFromMedia(b.dataset.mid);
@@ -2036,6 +2152,44 @@ function adjustPanel(c) {
     onRange($('#adjY'), (v) => (c.y = v));
     onRange($('#adjRot'), (v) => (c.rotate = v));
     onRange($('#adjOp'), (v) => (c.opacity = v));
+    const srcDur = (media[c.mediaId] && media[c.mediaId].duration) || 600;
+    const applyTrim = (inP, outP) => {
+      inP = clamp(inP, 0, srcDur - 0.1);
+      outP = clamp(outP, inP + 0.1, srcDur);
+      const speed = c.speed || 1;
+      c.inPoint = inP;
+      c.dur = (outP - inP) / speed;
+      const iEl = $('#trIn');
+      const oEl = $('#trOut');
+      if (iEl) iEl.value = inP.toFixed(2);
+      if (oEl) oEl.value = outP.toFixed(2);
+      renderTimeline();
+      requestRender();
+      updateTimeLabel();
+    };
+    const ti = $('#trIn');
+    if (ti) ti.addEventListener('change', () => applyTrim(+ti.value, +($('#trOut') || { value: srcDur }).value));
+    const to = $('#trOut');
+    if (to) to.addEventListener('change', () => applyTrim(+($('#trIn') || { value: 0 }).value, +to.value));
+    const ts1 = $('#trStart');
+    if (ts1)
+      ts1.addEventListener('click', () => {
+        const delta = t - c.start;
+        if (delta <= 0.02) return toast('Move the playhead inside the clip');
+        applyTrim((c.inPoint || 0) + delta * (c.speed || 1), (c.inPoint || 0) + c.dur * (c.speed || 1));
+        c.start = t;
+        c.dur = c.dur - delta;
+        pushHistory();
+        renderAll();
+      });
+    const te = $('#trEnd');
+    if (te)
+      te.addEventListener('click', () => {
+        if (t <= c.start + 0.05) return toast('Move the playhead inside the clip');
+        applyTrim(c.inPoint || 0, (c.inPoint || 0) + (t - c.start) * (c.speed || 1));
+        pushHistory();
+        renderAll();
+      });
     const crop = () => {
       c.crop = {
         l: +($('#crL') || { value: 0 }).value,
@@ -2094,6 +2248,16 @@ function adjustPanel(c) {
   <label class="row"><span>Y</span><input id="adjY" type="range" min="-0.5" max="0.5" step="0.01" value="${c.y}" data-bind="y"><b>${c.y.toFixed(2)}</b></label>
   <label class="row"><span>Rotate</span><input id="adjRot" type="range" min="-180" max="180" step="1" value="${c.rotate}" data-bind="rot"><b>${c.rotate}</b></label>
   <label class="row"><span>Opacity</span><input id="adjOp" type="range" min="0" max="1" step="0.01" value="${c.opacity}" data-bind="op"><b>${Math.round(c.opacity * 100)}%</b></label>
+  <div class="lbl">Trim</div>
+  <div class="row2">
+    <label class="minifield"><span>In</span><input id="trIn" type="number" step="0.1" min="0" value="${(c.inPoint || 0).toFixed(2)}"></label>
+    <label class="minifield"><span>Out</span><input id="trOut" type="number" step="0.1" min="0" value="${((c.inPoint || 0) + c.dur * (c.speed || 1)).toFixed(2)}"></label>
+  </div>
+  <div class="btnrow">
+    <button class="btn" id="trStart">Start → playhead</button>
+    <button class="btn" id="trEnd">End → playhead</button>
+  </div>
+  <p class="hint">In and out are source times. The two buttons move the clip edges to the playhead without touching the other clips.</p>
   <div class="lbl">Crop</div>
   <label class="row"><span>Left</span><input id="crL" type="range" min="0" max="0.45" step="0.01" value="${(c.crop && c.crop.l) || 0}" data-bind="cl"><b>${Math.round(((c.crop && c.crop.l) || 0) * 100)}%</b></label>
   <label class="row"><span>Right</span><input id="crR" type="range" min="0" max="0.45" step="0.01" value="${(c.crop && c.crop.r) || 0}" data-bind="cr"><b>${Math.round(((c.crop && c.crop.r) || 0) * 100)}%</b></label>
@@ -2294,6 +2458,106 @@ function addBackgroundClip(bgId) {
   renderAll();
   toast(bg.n + ' background added');
   return c;
+}
+
+/* --------------------------------------------------------- insert a section
+   Take a range out of one source file and drop it on the timeline as its own
+   clip. The same media can be used as many times as you like. */
+
+const RANGE = { mediaId: null, in: 0, out: 0 };
+
+function openRange(mediaId) {
+  const m = media[mediaId];
+  if (!m) return;
+  const dur = m.kind === 'image' ? 4 : Math.max(0.2, m.duration || 10);
+  RANGE.mediaId = mediaId;
+  RANGE.in = 0;
+  RANGE.out = dur;
+  const v = $('#rangeVid');
+  if (v) {
+    if (m.kind === 'image') {
+      v.style.display = 'none';
+    } else {
+      v.style.display = 'block';
+      v.src = m.url;
+      v.currentTime = 0;
+    }
+  }
+  const i = $('#rangeIn');
+  const o = $('#rangeOut');
+  if (i) {
+    i.max = dur;
+    i.value = 0;
+  }
+  if (o) {
+    o.max = dur;
+    o.value = dur;
+  }
+  const ttl = $('#rangeTitle');
+  if (ttl) ttl.textContent = m.name + ' — pick a section';
+  updateRange();
+  $('#rangeWrap').classList.add('show');
+}
+
+function updateRange() {
+  const i = $('#rangeIn');
+  const o = $('#rangeOut');
+  if (!i || !o) return;
+  let a1 = +i.value;
+  let b1 = +o.value;
+  if (b1 - a1 < 0.2) {
+    if (document.activeElement === i) b1 = a1 + 0.2;
+    else a1 = b1 - 0.2;
+    i.value = a1;
+    o.value = b1;
+  }
+  RANGE.in = a1;
+  RANGE.out = b1;
+  const info = $('#rangeInfo');
+  if (info) info.textContent = fmt(a1) + ' → ' + fmt(b1) + '  ·  ' + (b1 - a1).toFixed(2) + 's';
+  const v = $('#rangeVid');
+  if (v && v.style.display !== 'none') {
+    try {
+      v.currentTime = a1;
+    } catch (e) {}
+  }
+}
+
+function addRange() {
+  const m = media[RANGE.mediaId];
+  if (!m) return;
+  const dur = Math.max(0.2, RANGE.out - RANGE.in);
+  const track = targetTrackFor(m.kind);
+  const clip = {
+    id: uid(),
+    trackId: track,
+    kind: m.kind,
+    mediaId: m.id,
+    name: m.name + ' · ' + dur.toFixed(1) + 's',
+    start: endOfTrack(track),
+    dur,
+    inPoint: RANGE.in,
+    speed: 1,
+    volume: 1,
+    fadeIn: 0,
+    fadeOut: 0,
+    filter: 'none',
+    adj: { b: 1, c: 1, s: 1, h: 0 },
+    x: 0,
+    y: 0,
+    scale: 1,
+    rotate: 0,
+    opacity: 1,
+    flipH: false,
+    noise: false,
+    text: { str: '', size: 64, color: '#fff', font: 'sans', bg: 'none', stroke: true, anim: 'none' },
+  };
+  state.clips.push(clip);
+  selectedId = clip.id;
+  $('#rangeWrap').classList.remove('show');
+  pushHistory();
+  renderAll();
+  toast('Section added (' + dur.toFixed(1) + 's)');
 }
 
 function stickersPanel() {
@@ -2667,6 +2931,7 @@ async function loadFromLibrary(id) {
         w: r.w,
         h: r.h,
       };
+      afterStrip(media[r.id]);
     }
     const s = JSON.parse(rec.json);
     state.aspect = s.aspect;
@@ -3832,6 +4097,14 @@ function wire() {
     });
   const oc = $('#optCancel');
   if (oc) oc.addEventListener('click', () => $('#optsWrap').classList.remove('show'));
+  const ri = $('#rangeIn');
+  const ro = $('#rangeOut');
+  if (ri) ri.addEventListener('input', updateRange);
+  if (ro) ro.addEventListener('input', updateRange);
+  const rc = $('#rangeCancel');
+  if (rc) rc.addEventListener('click', () => $('#rangeWrap').classList.remove('show'));
+  const ra = $('#rangeAdd');
+  if (ra) ra.addEventListener('click', addRange);
   $('#btnSave').addEventListener('click', async () => {
     await saveToLibrary(true);
     saveProject();

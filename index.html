@@ -153,6 +153,22 @@
   </div>
 </div>
 
+<div id="rangeWrap">
+  <div class="expcard wide">
+    <h3 id="rangeTitle">Pick a section</h3>
+    <video id="rangeVid" muted playsinline></video>
+    <div class="rangebar">
+      <label class="row"><span>In</span><input id="rangeIn" type="range" min="0" max="10" step="0.01" value="0"></label>
+      <label class="row"><span>Out</span><input id="rangeOut" type="range" min="0" max="10" step="0.01" value="10"></label>
+    </div>
+    <div class="rangeinfo" id="rangeInfo"></div>
+    <div class="btnrow" style="justify-content:center;margin-top:6px">
+      <button class="btn" id="rangeCancel">Cancel</button>
+      <button class="btn primary" id="rangeAdd">Add to timeline</button>
+    </div>
+  </div>
+</div>
+
 <div id="optsWrap">
   <div class="expcard">
     <h3>Export</h3>
