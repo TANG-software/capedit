@@ -13,6 +13,30 @@ netlify/functions/transcribe.mjs    Netlify adapter for the same code
 shared/transcribe.js                provider calls, normalised to {w,s,e} words
 ```
 
+## Flexible workspace
+
+Every panel edge is draggable: the library on the left, the properties panel on
+the right, and the timeline height — double-click any handle to reset. Each side
+panel collapses with its `‹` / `›` button, and the `⤢` button in the top bar
+hides both for a clean preview. The arrangement is remembered per browser.
+
+## Clip tools
+
+Crop (four edges, per clip), freeze frame (captures the frame under the playhead
+as a still clip), detach audio (moves a video's sound onto the audio track and
+silences the picture), ripple delete (removes a clip and closes the gap), copy and
+paste clips at the playhead, nudge by a frame, and duplicate.
+
+Keyboard: `Space` play · `S` split · `F` freeze · `Shift+Delete` ripple ·
+`Delete` remove · `Ctrl/Cmd+Z` undo · `Shift+Ctrl/Cmd+Z` redo · `Ctrl/Cmd+C/V`
+copy/paste · `Ctrl/Cmd+D` duplicate · `Ctrl/Cmd+S` save · `←/→` step a frame
+(`Shift` nudges the clip) · `+/-` zoom the timeline.
+
+## Export options
+
+Resolution 720p or 1080p, format MP4 (when the browser can) or WebM, and three
+quality tiers mapped to bitrate. The dialog opens from the Export button.
+
 ## Where projects are saved
 
 Two places, and the app is honest about which one it is using.

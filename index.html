@@ -47,6 +47,7 @@
     <button class="tb ico" id="btnRedo" title="Redo">↷</button>
     <label class="tb" title="Open a saved project">Open<input id="projFile" type="file" accept=".json,application/json" hidden></label>
     <button class="tb" id="btnSave" title="Save project">Save</button>
+    <button class="tb ico" id="btnFocus" title="Focus mode — hide both side panels">⤢</button>
     <button class="tb primary" id="btnExport">Export</button>
   </header>
 
@@ -54,6 +55,7 @@
 
     <aside class="side left" id="leftPanel">
       <div class="tabs">
+        <button class="collapse" id="collapseL" title="Hide this panel">‹</button>
         <button class="tab on" data-tab="media">Media</button>
         <button class="tab" data-tab="templates">Templates</button>
         <button class="tab" data-tab="stickers">Stickers</button>
@@ -62,6 +64,8 @@
       </div>
       <div class="panelbody" id="leftBody"></div>
     </aside>
+
+    <div class="splitter" id="splitL" title="Drag to resize"></div>
 
     <section class="center">
       <div class="stagewrap" id="stageWrap">
@@ -82,8 +86,11 @@
       </div>
     </section>
 
+    <div class="splitter" id="splitR" title="Drag to resize"></div>
+
     <aside class="side right" id="rightPanel">
       <div class="tabs">
+        <button class="collapse" id="collapseR" title="Hide this panel">›</button>
         <button class="tab" data-tab="text">Text</button>
         <button class="tab" data-tab="filters">Filters</button>
         <button class="tab" data-tab="adjust">Adjust</button>
@@ -96,8 +103,12 @@
   </main>
 
   <section class="timeline">
+    <div class="tlhandle" id="splitTL" title="Drag to resize the timeline"></div>
     <div class="tlbar">
-      <button class="tool" id="btnSplit" title="Split at playhead">Split</button>
+      <button class="tool" id="btnSplit" title="Split at playhead (S)">Split</button>
+      <button class="tool" id="btnFreeze" title="Freeze frame (F)">Freeze</button>
+      <button class="tool" id="btnDetach" title="Detach audio">Detach</button>
+      <button class="tool" id="btnRipple" title="Delete and close the gap (Shift+Delete)">Ripple</button>
       <button class="tool" id="btnDup" title="Duplicate">Duplicate</button>
       <button class="tool danger" id="btnDel" title="Delete">Delete</button>
       <div class="spacer"></div>
@@ -139,6 +150,32 @@
     <h3 id="busyTitle">Working…</h3>
     <div class="expbar"><div id="busyPct"></div></div>
     <div id="busyNote"></div>
+  </div>
+</div>
+
+<div id="optsWrap">
+  <div class="expcard">
+    <h3>Export</h3>
+    <label class="row"><span>Resolution</span>
+      <select id="optRes" class="sel">
+        <option value="720">720p</option>
+        <option value="1080" selected>1080p</option>
+      </select></label>
+    <label class="row"><span>Format</span>
+      <select id="optFmt" class="sel">
+        <option value="auto">MP4 if the browser can</option>
+        <option value="webm">WebM</option>
+      </select></label>
+    <label class="row"><span>Quality</span>
+      <select id="optQ" class="sel">
+        <option value="6">Standard</option>
+        <option value="9" selected>High</option>
+        <option value="14">Maximum</option>
+      </select></label>
+    <div class="btnrow" style="justify-content:center;margin-top:6px">
+      <button class="btn" id="optCancel">Cancel</button>
+      <button class="btn primary" id="optGo">Start export</button>
+    </div>
   </div>
 </div>
 

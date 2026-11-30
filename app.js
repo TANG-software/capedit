@@ -527,7 +527,7 @@ function audioSourceEl(clip) {
 
 function outSize() {
   const [aw, ah] = ASPECTS[state.aspect] || ASPECTS['9:16'];
-  const short = exportMode ? 1080 : 540;
+  const short = exportMode ? EXPORT.short : 540;
   const r = aw / ah;
   let W, H;
   if (r <= 1) {
@@ -652,7 +652,13 @@ function drawVisual(clip, time) {
   if (!sw || !sh) return;
 
   const tr = transitionState(clip, time, W, H);
-  const cover = Math.max(W / sw, H / sh) * clip.scale * tr.scale;
+  // crop: fractions trimmed from each edge before the cover fit
+  const cr = clip.crop || { l: 0, r: 0, t: 0, b: 0 };
+  const sx = Math.max(0, sw * (cr.l || 0));
+  const sy = Math.max(0, sh * (cr.t || 0));
+  const cw = Math.max(8, sw * (1 - (cr.l || 0) - (cr.r || 0)));
+  const chh = Math.max(8, sh * (1 - (cr.t || 0) - (cr.b || 0)));
+  const cover = Math.max(W / cw, H / chh) * clip.scale * tr.scale;
 
   ctx.save();
   if (tr.circle) {
@@ -671,7 +677,7 @@ function drawVisual(clip, time) {
   if (clip.rotate || tr.rotate) ctx.rotate(((clip.rotate + (tr.rotate || 0)) * Math.PI) / 180);
   if (clip.flipH) ctx.scale(-1, 1);
   try {
-    ctx.drawImage(el, (-sw * cover) / 2, (-sh * cover) / 2, sw * cover, sh * cover);
+    ctx.drawImage(el, sx, sy, cw, chh, (-cw * cover) / 2, (-chh * cover) / 2, cw * cover, chh * cover);
   } catch (e) {
     /* element not ready */
   }
@@ -1379,6 +1385,109 @@ function onClipPointerDown(ev, clip) {
   window.addEventListener('pointercancel', onUp);
 }
 
+/* ------------------------------------------------------------ clip commands */
+
+/* Freeze the frame under the playhead into a still clip. */
+function freezeFrame() {
+  const c = getClip(selectedId);
+  const at = c && t >= c.start && t <= c.start + c.dur ? t : t;
+  renderFrame(at);
+  const cv = document.createElement('canvas');
+  cv.width = canvas.width;
+  cv.height = canvas.height;
+  cv.getContext('2d').drawImage(canvas, 0, 0);
+  cv.toBlob(async (blob) => {
+    if (!blob) return toast('Could not capture that frame');
+    const file = new File([blob], 'freeze-' + Math.round(at * 10) + '.jpg', { type: 'image/jpeg' });
+    const id = await addMediaFromFile(file);
+    if (!id) return toast('Could not add the still');
+    const clip = addClipFromMedia(id, 'V1');
+    if (!clip) return;
+    clip.kind = 'image';
+    clip.start = at;
+    clip.dur = 2;
+    clip.name = 'Freeze frame';
+    selectedId = clip.id;
+    pushHistory();
+    renderAll();
+    toast('Freeze frame added');
+  }, 'image/jpeg', 0.92);
+}
+
+/* Pull a video's sound onto its own audio clip and silence the picture. */
+function detachAudio() {
+  const c = getClip(selectedId);
+  if (!c || c.kind !== 'video') return toast('Select a video clip first');
+  const copy = JSON.parse(JSON.stringify({ ...c, _el: undefined, _nodes: undefined, _cleanEl: undefined }));
+  delete copy._el;
+  delete copy._nodes;
+  delete copy._cleanEl;
+  copy.id = uid();
+  copy.trackId = 'A1';
+  copy.kind = 'audio';
+  copy.name = (c.name || 'clip') + ' · audio';
+  copy.crop = null;
+  copy.transIn = null;
+  copy.blend = null;
+  state.clips.push(copy);
+  c.volume = 0;
+  c.muted = true;
+  pushHistory();
+  renderAll();
+  toast('Audio detached to the audio track');
+}
+
+/* Delete and close the gap it leaves behind. */
+function rippleDelete() {
+  const c = getClip(selectedId);
+  if (!c) return toast('Select a clip first');
+  const gap = c.dur;
+  const start = c.start;
+  state.clips = state.clips.filter((x) => x.id !== c.id);
+  state.clips.forEach((x) => {
+    if (x.trackId === c.trackId && x.start > start) x.start = Math.max(0, x.start - gap);
+  });
+  selectedId = null;
+  pushHistory();
+  renderAll();
+  toast('Deleted and closed the gap');
+}
+
+let CLIPBOARD = null;
+
+function copyClip() {
+  const c = getClip(selectedId);
+  if (!c) return toast('Select a clip first');
+  CLIPBOARD = JSON.parse(JSON.stringify({ ...c, _el: undefined, _nodes: undefined, _cleanEl: undefined }));
+  delete CLIPBOARD._el;
+  delete CLIPBOARD._nodes;
+  delete CLIPBOARD._cleanEl;
+  toast('Copied');
+}
+
+function pasteClip() {
+  if (!CLIPBOARD) return toast('Nothing copied yet');
+  const c = JSON.parse(JSON.stringify(CLIPBOARD));
+  c.id = uid();
+  c.start = t;
+  if (c.kind === 'video' || c.kind === 'audio' || c.kind === 'image') {
+    if (!media[c.mediaId]) return toast('That media is no longer in this project');
+  }
+  state.clips.push(c);
+  selectedId = c.id;
+  pushHistory();
+  renderAll();
+  toast('Pasted at the playhead');
+}
+
+function nudgeSelected(dir) {
+  const c = getClip(selectedId);
+  if (!c) return;
+  c.start = Math.max(0, c.start + dir * (1 / 30));
+  renderTimeline();
+  renderFrame(t);
+}
+
 function selectClip(id) {
   selectedId = id;
   $$('.clip').forEach((n) => n.classList.toggle('sel', n.dataset.id === id));
@@ -1927,6 +2036,20 @@ function adjustPanel(c) {
     onRange($('#adjY'), (v) => (c.y = v));
     onRange($('#adjRot'), (v) => (c.rotate = v));
     onRange($('#adjOp'), (v) => (c.opacity = v));
+    const crop = () => {
+      c.crop = {
+        l: +($('#crL') || { value: 0 }).value,
+        r: +($('#crR') || { value: 0 }).value,
+        t: +($('#crT') || { value: 0 }).value,
+        b: +($('#crB') || { value: 0 }).value,
+      };
+      renderFrame(t);
+    };
+    ['#crL', '#crR', '#crT', '#crB'].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.addEventListener('input', crop);
+      if (el) el.addEventListener('change', () => pushHistory());
+    });
     const bl = $('#adjBlend');
     if (bl) bl.addEventListener('change', () => { c.blend = bl.value; renderFrame(t); pushHistory(); });
     const tr = $('#adjTrans');
@@ -1971,6 +2094,11 @@ function adjustPanel(c) {
   <label class="row"><span>Y</span><input id="adjY" type="range" min="-0.5" max="0.5" step="0.01" value="${c.y}" data-bind="y"><b>${c.y.toFixed(2)}</b></label>
   <label class="row"><span>Rotate</span><input id="adjRot" type="range" min="-180" max="180" step="1" value="${c.rotate}" data-bind="rot"><b>${c.rotate}</b></label>
   <label class="row"><span>Opacity</span><input id="adjOp" type="range" min="0" max="1" step="0.01" value="${c.opacity}" data-bind="op"><b>${Math.round(c.opacity * 100)}%</b></label>
+  <div class="lbl">Crop</div>
+  <label class="row"><span>Left</span><input id="crL" type="range" min="0" max="0.45" step="0.01" value="${(c.crop && c.crop.l) || 0}" data-bind="cl"><b>${Math.round(((c.crop && c.crop.l) || 0) * 100)}%</b></label>
+  <label class="row"><span>Right</span><input id="crR" type="range" min="0" max="0.45" step="0.01" value="${(c.crop && c.crop.r) || 0}" data-bind="cr"><b>${Math.round(((c.crop && c.crop.r) || 0) * 100)}%</b></label>
+  <label class="row"><span>Top</span><input id="crT" type="range" min="0" max="0.45" step="0.01" value="${(c.crop && c.crop.t) || 0}" data-bind="ct"><b>${Math.round(((c.crop && c.crop.t) || 0) * 100)}%</b></label>
+  <label class="row"><span>Bottom</span><input id="crB" type="range" min="0" max="0.45" step="0.01" value="${(c.crop && c.crop.b) || 0}" data-bind="cb"><b>${Math.round(((c.crop && c.crop.b) || 0) * 100)}%</b></label>
   <div class="lbl">Blend mode</div>
   <select id="adjBlend" class="sel">${BLENDS.map((b) => `<option value="${b}" ${(c.blend || 'source-over') === b ? 'selected' : ''}>${b}</option>`).join('')}</select>
   <div class="lbl">Transition in</div>
@@ -3495,7 +3623,14 @@ async function autoCaption(lang) {
 
 /* ----------------------------------------------------------------- export */
 
-function pickMime() {
+const EXPORT = { short: 1080, fmt: 'auto', mbps: 9 };
+
+function pickMime(pref) {
+  if (pref === 'webm') {
+    for (const c of ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']) {
+      if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(c)) return c;
+    }
+  }
   const cands = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
   for (const c of cands) {
     if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(c)) return c;
@@ -3566,10 +3701,10 @@ async function exportVideo() {
   const vs = canvas.captureStream(30);
   const at = streamDest ? streamDest.stream.getAudioTracks()[0] : null;
   const stream = new MediaStream(at ? [vs.getVideoTracks()[0], at] : [vs.getVideoTracks()[0]]);
-  const mime = pickMime();
+  const mime = pickMime(EXPORT.fmt);
   let rec;
   try {
-    rec = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: 9000000, audioBitsPerSecond: 128000 });
+    rec = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: Math.round(EXPORT.mbps * 1e6), audioBitsPerSecond: 128000 });
   } catch (e) {
     exportMode = false;
     resizeCanvas();
@@ -3665,17 +3800,38 @@ function wire() {
       state.name = pn.value.trim() || 'Untitled project';
       pushHistory();
     });
+  wireLayout();
   $('#fileInput').addEventListener('change', (e) => {
     importFiles(e.target.files);
     e.target.value = '';
   });
   $('#btnPlay').addEventListener('click', togglePlay);
   $('#btnSplit').addEventListener('click', splitAtPlayhead);
+  const bf = $('#btnFreeze');
+  if (bf) bf.addEventListener('click', freezeFrame);
+  const bd = $('#btnDetach');
+  if (bd) bd.addEventListener('click', detachAudio);
+  const br = $('#btnRipple');
+  if (br) br.addEventListener('click', rippleDelete);
   $('#btnDel').addEventListener('click', deleteSelected);
   $('#btnDup').addEventListener('click', duplicateSelected);
   $('#btnUndo').addEventListener('click', undo);
   $('#btnRedo').addEventListener('click', redo);
-  $('#btnExport').addEventListener('click', exportVideo);
+  $('#btnExport').addEventListener('click', () => {
+    if (!state.clips.length) return toast('Timeline is empty');
+    $('#optsWrap').classList.add('show');
+  });
+  const og = $('#optGo');
+  if (og)
+    og.addEventListener('click', () => {
+      EXPORT.short = +($('#optRes') ? $('#optRes').value : 1080);
+      EXPORT.fmt = $('#optFmt') ? $('#optFmt').value : 'auto';
+      EXPORT.mbps = +($('#optQ') ? $('#optQ').value : 9);
+      $('#optsWrap').classList.remove('show');
+      exportVideo();
+    });
+  const oc = $('#optCancel');
+  if (oc) oc.addEventListener('click', () => $('#optsWrap').classList.remove('show'));
   $('#btnSave').addEventListener('click', async () => {
     await saveToLibrary(true);
     saveProject();
@@ -3721,15 +3877,60 @@ function wire() {
 
   // keyboard (desktop convenience)
   window.addEventListener('keydown', (e) => {
-    if (/input|textarea/i.test(document.activeElement.tagName)) return;
+    if (/input|textarea|select/i.test(document.activeElement.tagName)) return;
+    if (!document.body.classList.contains('editing')) return;
+    const meta = e.ctrlKey || e.metaKey;
+    if (meta && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      e.shiftKey ? redo() : undo();
+      return;
+    }
+    if (meta && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      redo();
+      return;
+    }
+    if (meta && e.key.toLowerCase() === 'c') {
+      e.preventDefault();
+      copyClip();
+      return;
+    }
+    if (meta && e.key.toLowerCase() === 'v') {
+      e.preventDefault();
+      pasteClip();
+      return;
+    }
+    if (meta && e.key.toLowerCase() === 'd') {
+      e.preventDefault();
+      duplicateSelected();
+      return;
+    }
+    if (meta && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      saveToLibrary(true).then(() => toast('Saved'));
+      return;
+    }
+    if (meta) return;
     if (e.code === 'Space') {
       e.preventDefault();
       togglePlay();
     }
     if (e.key === 's') splitAtPlayhead();
-    if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
-    if (e.key === 'ArrowRight') seek(t + 1 / 30);
-    if (e.key === 'ArrowLeft') seek(t - 1 / 30);
+    if (e.key === 'f') freezeFrame();
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (e.shiftKey) rippleDelete();
+      else deleteSelected();
+    }
+    if (e.key === 'ArrowRight') e.shiftKey ? nudgeSelected(1) : seek(t + 1 / 30);
+    if (e.key === 'ArrowLeft') e.shiftKey ? nudgeSelected(-1) : seek(t - 1 / 30);
+    if (e.key === '+' || e.key === '=') {
+      pps = clamp(pps * 1.3, 25, 320);
+      renderTimeline();
+    }
+    if (e.key === '-') {
+      pps = clamp(pps / 1.3, 25, 320);
+      renderTimeline();
+    }
   });
 
   window.addEventListener('resize', () => {
@@ -3795,6 +3996,142 @@ async function recordVoiceover() {
   } catch (e) {
     toast('Mic permission denied');
   }
+}
+
+/* ------------------------------------------------------------ flexible layout
+   Panel widths and timeline height are draggable and remembered per browser. */
+
+const LAYOUT = {
+  key: 'staredit.layout',
+  v: { lw: 296, rw: 296, tlh: 224, lc: false, rc: false, focus: false },
+  load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.key) || '{}');
+      Object.assign(this.v, saved);
+    } catch (e) {}
+    this.apply();
+  },
+  save() {
+    try {
+      localStorage.setItem(this.key, JSON.stringify(this.v));
+    } catch (e) {}
+  },
+  apply() {
+    const root = document.documentElement.style;
+    root.setProperty('--lw', this.v.lw + 'px');
+    root.setProperty('--rw', this.v.rw + 'px');
+    root.setProperty('--tlh', this.v.tlh + 'px');
+    const L = $('#leftPanel');
+    const R = $('#rightPanel');
+    if (L) L.classList.toggle('collapsed', !!this.v.lc);
+    if (R) R.classList.toggle('collapsed', !!this.v.rc);
+    document.body.classList.toggle('focus', !!this.v.focus);
+    const sl = $('#splitL');
+    const sr = $('#splitR');
+    if (sl) sl.classList.toggle('hidden', !!this.v.lc || !!this.v.focus);
+    if (sr) sr.classList.toggle('hidden', !!this.v.rc || !!this.v.focus);
+    layoutStage();
+  },
+  reset() {
+    this.v = { lw: 296, rw: 296, tlh: 224, lc: false, rc: false, focus: false };
+    this.apply();
+    this.save();
+  },
+};
+
+function wireLayout() {
+  const drag = (el, axis, read, write, min, maxFn) => {
+    if (!el) return;
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const start = axis === 'x' ? e.clientX : e.clientY;
+      const base = read();
+      document.body.style.userSelect = 'none';
+      const move = (ev) => {
+        const d = (axis === 'x' ? ev.clientX : ev.clientY) - start;
+        write(clamp(base + d, min, maxFn()));
+        LAYOUT.apply();
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        document.body.style.userSelect = '';
+        LAYOUT.save();
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+    el.addEventListener('dblclick', () => LAYOUT.reset());
+  };
+
+  drag($('#splitL'), 'x', () => LAYOUT.v.lw, (v) => (LAYOUT.v.lw = v), 210, () => Math.min(620, innerWidth * 0.45));
+
+  // the right handle moves the other way round
+  const sr = $('#splitR');
+  if (sr) {
+    sr.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const start = e.clientX;
+      const base = LAYOUT.v.rw;
+      document.body.style.userSelect = 'none';
+      const move = (ev) => {
+        LAYOUT.v.rw = clamp(base - (ev.clientX - start), 210, Math.min(620, innerWidth * 0.45));
+        LAYOUT.apply();
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        document.body.style.userSelect = '';
+        LAYOUT.save();
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+  }
+  const tl = $('#splitTL');
+  if (tl) {
+    tl.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const start = e.clientY;
+      const base = LAYOUT.v.tlh;
+      document.body.style.userSelect = 'none';
+      const move = (ev) => {
+        LAYOUT.v.tlh = clamp(base - (ev.clientY - start), 120, Math.max(140, innerHeight - 280));
+        LAYOUT.apply();
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        document.body.style.userSelect = '';
+        LAYOUT.save();
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+  }
+
+  const cl = $('#collapseL');
+  if (cl)
+    cl.addEventListener('click', () => {
+      LAYOUT.v.lc = !LAYOUT.v.lc;
+      LAYOUT.apply();
+      LAYOUT.save();
+    });
+  const cr = $('#collapseR');
+  if (cr)
+    cr.addEventListener('click', () => {
+      LAYOUT.v.rc = !LAYOUT.v.rc;
+      LAYOUT.apply();
+      LAYOUT.save();
+    });
+  const focus = $('#btnFocus');
+  if (focus)
+    focus.addEventListener('click', () => {
+      LAYOUT.v.focus = !LAYOUT.v.focus;
+      LAYOUT.apply();
+      LAYOUT.save();
+    });
+  window.addEventListener('resize', () => LAYOUT.apply());
 }
 
 /* ============================================================ home screen
@@ -4180,6 +4517,7 @@ async function toggleDrive() {
 
 function boot() {
   AI.load();
+  LAYOUT.load();
   if (isMobileLayout()) hostPanel();
   resizeCanvas();
   wire();
