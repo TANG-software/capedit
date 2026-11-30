@@ -5,18 +5,44 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
 <meta name="theme-color" content="#0e0f13">
 <meta name="description" content="CapEdit — online video editor">
-<title>CapEdit — video editor</title>
+<title>Patralekh — video editor</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
+<script src="config.js"></script>
 </head>
 <body>
+
+<div id="home">
+  <header class="homebar">
+    <div class="brand"><i>P</i><span>Patralekh</span></div>
+    <div class="spacer"></div>
+    <span class="storebadge" id="storeBadge">Saved on this device</span>
+    <button class="tb" id="btnDrive">Connect Google Drive</button>
+    <button class="tb primary" id="btnNewProject">+ New project</button>
+  </header>
+  <main class="homebody">
+    <section class="hsec">
+      <div class="hhead"><h2>Projects</h2><span class="hcount" id="projCount"></span></div>
+      <div class="projgrid" id="projGrid"></div>
+    </section>
+    <section class="hsec" id="driveSec" hidden>
+      <div class="hhead"><h2>In your Google Drive</h2><span class="hcount" id="driveCount"></span></div>
+      <div class="projgrid" id="driveGrid"></div>
+    </section>
+    <section class="hsec">
+      <div class="hhead"><h2>Files</h2><span class="hcount" id="fileCount"></span></div>
+      <div class="filegrid" id="fileGrid"></div>
+    </section>
+  </main>
+</div>
 
 <div class="app">
 
   <header class="topbar">
-    <div class="brand"><i>C</i><span>CapEdit</span></div>
+    <div class="brand"><i>P</i><span>Patralekh</span></div>
     <input class="projname" id="projName" value="Untitled project" spellcheck="false" aria-label="Project name">
     <div class="spacer"></div>
+    <button class="tb" id="btnHome" title="All projects">‹ Projects</button>
     <button class="tb ico" id="btnUndo" title="Undo">↶</button>
     <button class="tb ico" id="btnRedo" title="Redo">↷</button>
     <label class="tb" title="Open a saved project">Open<input id="projFile" type="file" accept=".json,application/json" hidden></label>

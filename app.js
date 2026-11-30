@@ -291,7 +291,24 @@ async function importFiles(files) {
   toast('Importing ' + list.length + ' file(s)…');
   for (const f of list) {
     const id = await addMediaFromFile(f);
-    if (id) addClipFromMedia(id);
+    if (id) {
+      addClipFromMedia(id);
+      const m = media[id];
+      if (m && m.blob) {
+        LIB.putFile({
+          id,
+          name: m.name,
+          kind: m.kind,
+          type: m.blob.type,
+          duration: m.duration,
+          w: m.w,
+          h: m.h,
+          size: m.blob.size,
+          blob: m.blob,
+          added: Date.now(),
+        }).catch(() => {});
+      }
+    }
   }
   pushHistory();
   renderAll();
@@ -2332,45 +2349,122 @@ const LIB = {
   async open() {
     if (this.db) return this.db;
     this.db = await new Promise((res, rej) => {
-      const r = indexedDB.open('capedit', 1);
+      const r = indexedDB.open('capedit', 2);
       r.onupgradeneeded = () => {
         const d = r.result;
         if (!d.objectStoreNames.contains('projects')) d.createObjectStore('projects', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('files')) d.createObjectStore('files', { keyPath: 'id' });
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
     });
     return this.db;
   },
-  async store(mode) {
+  async store(name, mode) {
     const db = await this.open();
-    return db.transaction('projects', mode).objectStore('projects');
+    return db.transaction(name, mode).objectStore(name);
   },
-  async put(rec) {
-    const s = await this.store('readwrite');
-    return new Promise((res, rej) => {
-      const q = s.put(rec);
-      q.onsuccess = () => res(rec.id);
-      q.onerror = () => rej(q.error);
-    });
+  _put(name, rec) {
+    return this.store(name, 'readwrite').then(
+      (s) =>
+        new Promise((res, rej) => {
+          const q = s.put(rec);
+          q.onsuccess = () => res(rec.id);
+          q.onerror = () => rej(q.error);
+        })
+    );
   },
-  async all() {
-    const s = await this.store('readonly');
-    return new Promise((res, rej) => {
-      const q = s.getAll();
-      q.onsuccess = () => res(q.result || []);
-      q.onerror = () => rej(q.error);
-    });
+  _all(name) {
+    return this.store(name, 'readonly').then(
+      (s) =>
+        new Promise((res, rej) => {
+          const q = s.getAll();
+          q.onsuccess = () => res(q.result || []);
+          q.onerror = () => rej(q.error);
+        })
+    );
   },
-  async del(id) {
-    const s = await this.store('readwrite');
-    return new Promise((res) => {
-      const q = s.delete(id);
-      q.onsuccess = () => res(true);
-      q.onerror = () => res(false);
-    });
+  _get(name, id) {
+    return this.store(name, 'readonly').then(
+      (s) =>
+        new Promise((res, rej) => {
+          const q = s.get(id);
+          q.onsuccess = () => res(q.result || null);
+          q.onerror = () => rej(q.error);
+        })
+    );
+  },
+  _del(name, id) {
+    return this.store(name, 'readwrite').then(
+      (s) =>
+        new Promise((res) => {
+          const q = s.delete(id);
+          q.onsuccess = () => res(true);
+          q.onerror = () => res(false);
+        })
+    );
+  },
+
+  putProject(rec) {
+    return this._put('projects', rec);
+  },
+  allProjects() {
+    return this._all('projects');
+  },
+  delProject(id) {
+    return this._del('projects', id);
+  },
+  putFile(rec) {
+    return this._put('files', rec);
+  },
+  getFile(id) {
+    return this._get('files', id);
+  },
+  allFiles() {
+    return this._all('files');
+  },
+  delFile(id) {
+    return this._del('files', id);
+  },
+
+  /* older call sites still use these names for projects */
+  put(rec) {
+    return this.putProject(rec);
+  },
+  all() {
+    return this.allProjects();
+  },
+  del(id) {
+    return this.delProject(id);
   },
 };
+
+/* a small JPEG of the current frame, used as the project card thumbnail */
+function makeThumb() {
+  try {
+    const w = 220;
+    const h = Math.max(1, Math.round((w * canvas.height) / canvas.width));
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+    renderFrame(t);
+    g.drawImage(canvas, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data;
+    let sum = 0;
+    for (let i = 0; i < px.length; i += 400) sum += px[i] + px[i + 1] + px[i + 2];
+    if (sum / (px.length / 400) / 3 < 6) return '';
+    return c.toDataURL('image/jpeg', 0.72);
+  } catch (e) {
+    return '';
+  }
+}
+
+function fmtSize(bytes) {
+  if (!bytes) return '';
+  const mb = bytes / 1048576;
+  return mb >= 1 ? mb.toFixed(1) + ' MB' : Math.round(bytes / 1024) + ' KB';
+}
 
 function projectJSON() {
   return JSON.stringify(
@@ -2379,25 +2473,49 @@ function projectJSON() {
   );
 }
 
-async function saveToLibrary() {
+async function saveToLibrary(quiet) {
   try {
     const id = state.projectId || (state.projectId = uid());
-    const mediaRecs = Object.values(media)
-      .filter((m) => m.blob)
-      .map((m) => ({ id: m.id, kind: m.kind, name: m.name, type: m.blob.type, duration: m.duration, w: m.w, h: m.h, blob: m.blob }));
-    await LIB.put({ id, name: state.name, updated: Date.now(), json: projectJSON(), media: mediaRecs });
-    toast('Saved on this device');
-    renderPanel();
+    const entries = [];
+    for (const m of Object.values(media)) {
+      if (!m.blob) continue;
+      await LIB.putFile({
+        id: m.id,
+        name: m.name,
+        kind: m.kind,
+        type: m.blob.type,
+        duration: m.duration,
+        w: m.w,
+        h: m.h,
+        size: m.blob.size,
+        blob: m.blob,
+        added: Date.now(),
+      });
+      entries.push({ id: m.id, name: m.name, kind: m.kind, type: m.blob.type, duration: m.duration, w: m.w, h: m.h, size: m.blob.size });
+    }
+    await LIB.putProject({
+      id,
+      name: state.name,
+      updated: Date.now(),
+      json: projectJSON(),
+      media: entries,
+      thumb: makeThumb(),
+      clips: state.clips.length,
+      dur: projectDuration(),
+    });
+    if (!quiet) toast('Saved on this device');
+    return id;
   } catch (e) {
     toast('Could not save: ' + (e && e.message ? e.message : e));
+    return null;
   }
 }
 
 async function loadFromLibrary(id) {
   try {
-    const recs = await LIB.all();
+    const recs = await LIB.allProjects();
     const rec = recs.find((r) => r.id === id);
-    if (!rec) return;
+    if (!rec) return false;
     for (const m of Object.values(media)) {
       try {
         URL.revokeObjectURL(m.url);
@@ -2405,7 +2523,22 @@ async function loadFromLibrary(id) {
     }
     Object.keys(media).forEach((k) => delete media[k]);
     for (const r of rec.media || []) {
-      media[r.id] = { id: r.id, kind: r.kind, name: r.name, url: URL.createObjectURL(r.blob), blob: r.blob, duration: r.duration, w: r.w, h: r.h };
+      let blob = r.blob || null;
+      if (!blob) {
+        const f = await LIB.getFile(r.id);
+        blob = f && f.blob ? f.blob : null;
+      }
+      if (!blob) continue;
+      media[r.id] = {
+        id: r.id,
+        kind: r.kind,
+        name: r.name,
+        url: URL.createObjectURL(blob),
+        blob,
+        duration: r.duration,
+        w: r.w,
+        h: r.h,
+      };
     }
     const s = JSON.parse(rec.json);
     state.aspect = s.aspect;
@@ -2417,13 +2550,13 @@ async function loadFromLibrary(id) {
     if ($('#aspectSel')) $('#aspectSel').value = state.aspect;
     if ($('#aspectBadge')) $('#aspectBadge').textContent = state.aspect;
     if ($('#projName')) $('#projName').value = state.name;
-  $$('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === (LEFT_TABS.indexOf(b.dataset.tab) >= 0 ? leftTab : rightTab)));
     resizeCanvas();
     renderAll();
     pushHistory();
-    toast('Opened "' + rec.name + '"');
+    return true;
   } catch (e) {
     toast('Could not open that project');
+    return false;
   }
 }
 
@@ -3513,6 +3646,19 @@ async function loadProject(file) {
 /* -------------------------------------------------------------- app wiring */
 
 function wire() {
+  const np = $('#btnNewProject');
+  if (np) np.addEventListener('click', () => newProject());
+  const homeBtn = $('#btnHome');
+  if (homeBtn)
+    homeBtn.addEventListener('click', async () => {
+      if (state.clips.length) await saveToLibrary(true);
+      showHome();
+    });
+  const db = $('#btnDrive');
+  if (db) {
+    if (!DRIVE.configured()) db.textContent = 'Drive not configured';
+    db.addEventListener('click', () => toggleDrive());
+  }
   const pn = $('#projName');
   if (pn)
     pn.addEventListener('change', () => {
@@ -3530,7 +3676,10 @@ function wire() {
   $('#btnUndo').addEventListener('click', undo);
   $('#btnRedo').addEventListener('click', redo);
   $('#btnExport').addEventListener('click', exportVideo);
-  $('#btnSave').addEventListener('click', saveProject);
+  $('#btnSave').addEventListener('click', async () => {
+    await saveToLibrary(true);
+    saveProject();
+  });
   $('#projFile').addEventListener('change', (e) => {
     if (e.target.files[0]) loadProject(e.target.files[0]).catch(() => toast('Could not read that project file'));
   });
@@ -3648,6 +3797,384 @@ async function recordVoiceover() {
   }
 }
 
+/* ============================================================ home screen
+   The landing page: every project, every file, and the two places projects
+   can live — this browser, or the user's own Google Drive. */
+
+const HOME = { projects: [], files: [], drive: [], driveReady: false };
+
+function isEditing() {
+  return document.body.classList.contains('editing');
+}
+
+function showHome() {
+  pause();
+  document.body.classList.remove('editing');
+  refreshHome();
+}
+
+async function showEditor() {
+  document.body.classList.add('editing');
+  resizeCanvas();
+  renderAll();
+  layoutStage();
+}
+
+async function refreshHome() {
+  let projects = [];
+  let files = [];
+  try {
+    projects = await LIB.allProjects();
+  } catch (e) {}
+  try {
+    files = await LIB.allFiles();
+  } catch (e) {}
+  HOME.projects = projects.sort((x, y) => (y.updated || 0) - (x.updated || 0));
+  HOME.files = files.sort((x, y) => (y.added || 0) - (x.added || 0));
+  renderHome();
+}
+
+function projectCard(p) {
+  const when = p.updated ? new Date(p.updated).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
+  const meta = [p.clips ? p.clips + (p.clips === 1 ? ' clip' : ' clips') : '', p.dur ? fmt(p.dur).slice(0, 5) : '', when].filter(Boolean).join(' · ');
+  const thumb = p.thumb
+    ? `<img class="pthumb" src="${p.thumb}" alt="">`
+    : `<div class="pthumb empty"><span>${escapeHtml((p.name || '?').slice(0, 1).toUpperCase())}</span></div>`;
+  return `<article class="pcard" data-open="${p.id}">
+    ${thumb}
+    <div class="pmeta">
+      <b>${escapeHtml(p.name || 'Untitled')}</b>
+      <i>${meta}</i>
+    </div>
+    <div class="pactions">
+      <button class="mini" data-driveup="${p.id}" title="Copy to Google Drive">↑ Drive</button>
+      <button class="mini danger" data-delproj="${p.id}" title="Delete project">×</button>
+    </div>
+  </article>`;
+}
+
+function fileTile(f) {
+  const glyph = f.kind === 'video' ? '▶' : f.kind === 'audio' ? '♪' : '▣';
+  return `<article class="fcard">
+    <span class="fglyph k-${f.kind}">${glyph}</span>
+    <div class="fmeta"><b>${escapeHtml(f.name || 'file')}</b><i>${fmtSize(f.size)}</i></div>
+    <div class="factions">
+      <button class="mini" data-usefile="${f.id}" title="Add to the timeline">Add</button>
+      <button class="mini danger" data-delfile="${f.id}" title="Remove from library">×</button>
+    </div>
+  </article>`;
+}
+
+function renderHome() {
+  const pg = $('#projGrid');
+  const fg = $('#fileGrid');
+  if (!pg || !fg) return;
+  pg.innerHTML = HOME.projects.length
+    ? HOME.projects.map(projectCard).join('')
+    : `<div class="hempty">No projects yet. Tap <b>New project</b> to start one — it saves here as you work.</div>`;
+  fg.innerHTML = HOME.files.length
+    ? HOME.files.map(fileTile).join('')
+    : `<div class="hempty">No files yet. Import video, photos or audio in a project and they appear here.</div>`;
+  const pc = $('#projCount');
+  if (pc) pc.textContent = HOME.projects.length ? HOME.projects.length + ' saved' : '';
+  const fc = $('#fileCount');
+  if (fc) fc.textContent = HOME.files.length ? HOME.files.length + ' files' : '';
+
+  $$('[data-open]').forEach((el) =>
+    el.addEventListener('click', async (ev) => {
+      if (ev.target.closest('button')) return;
+      const ok = await loadFromLibrary(el.dataset.open);
+      if (ok) showEditor();
+    })
+  );
+  $$('[data-delproj]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      if (!confirm('Delete this project? The files stay in your library.')) return;
+      await LIB.delProject(b.dataset.delproj);
+      if (state.projectId === b.dataset.delproj) state.projectId = null;
+      refreshHome();
+    })
+  );
+  $$('[data-driveup]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const rec = HOME.projects.find((p) => p.id === b.dataset.driveup);
+      if (!rec) return;
+      try {
+        await DRIVE.saveProject(rec);
+        toast('Copied to Google Drive');
+        await refreshDrive();
+      } catch (e) {
+        toast('Drive: ' + (e.message || e));
+      }
+    })
+  );
+  $$('[data-usefile]').forEach((b) => b.addEventListener('click', () => useStoredFile(b.dataset.usefile)));
+  $$('[data-delfile]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      await LIB.delFile(b.dataset.delfile);
+      refreshHome();
+    })
+  );
+  renderDrive();
+}
+
+function renderDrive() {
+  const sec = $('#driveSec');
+  if (!sec) return;
+  sec.hidden = !HOME.driveReady;
+  const g = $('#driveGrid');
+  const c = $('#driveCount');
+  if (!HOME.driveReady) return;
+  if (c) c.textContent = HOME.drive.length ? HOME.drive.length + ' in Drive' : 'empty';
+  g.innerHTML = HOME.drive.length
+    ? HOME.drive
+        .map(
+          (f) => `<article class="pcard drive" data-dopen="${f.id}">
+      <div class="pthumb empty"><span>☁</span></div>
+      <div class="pmeta"><b>${escapeHtml((f.name || '').replace(/\.patra\.json$/, ''))}</b>
+        <i>${f.modifiedTime ? new Date(f.modifiedTime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : ''}</i></div>
+    </article>`
+        )
+        .join('')
+    : `<div class="hempty">Nothing in Drive yet. Open a project and use <b>↑ Drive</b> to copy it there.</div>`;
+  $$('[data-dopen]').forEach((el) =>
+    el.addEventListener('click', async () => {
+      try {
+        toast('Opening from Drive…');
+        const rec = await DRIVE.loadProject(el.dataset.dopen);
+        await applyDriveProject(rec);
+        showEditor();
+      } catch (e) {
+        toast('Drive: ' + (e.message || e));
+      }
+    })
+  );
+}
+
+async function refreshDrive() {
+  if (!DRIVE.token) return;
+  try {
+    HOME.drive = await DRIVE.listProjects();
+    HOME.driveReady = true;
+  } catch (e) {
+    HOME.driveReady = false;
+  }
+  renderDrive();
+}
+
+async function newProject() {
+  for (const m of Object.values(media)) {
+    try {
+      URL.revokeObjectURL(m.url);
+    } catch (e) {}
+  }
+  Object.keys(media).forEach((k) => delete media[k]);
+  state.clips = [];
+  state.name = 'Untitled project';
+  state.aspect = '9:16';
+  state.projectId = uid();
+  state.tracks = [
+    { id: 'V1', kind: 'visual', label: 'Main' },
+    { id: 'T1', kind: 'text', label: 'Text' },
+    { id: 'A1', kind: 'audio', label: 'Audio' },
+  ];
+  selectedId = null;
+  t = 0;
+  history = [];
+  future = [];
+  curSnap = snapshot();
+  if ($('#projName')) $('#projName').value = state.name;
+  if ($('#aspectSel')) $('#aspectSel').value = state.aspect;
+  if ($('#aspectBadge')) $('#aspectBadge').textContent = state.aspect;
+  await showEditor();
+  setTab('media');
+  toast('New project — import something to begin');
+}
+
+async function useStoredFile(id) {
+  const f = await LIB.getFile(id);
+  if (!f) return;
+  if (!isEditing()) await newProject();
+  const file = new File([f.blob], f.name || 'file', { type: f.type || 'video/mp4' });
+  const mid = await addMediaFromFile(file);
+  if (!mid) return;
+  addClipFromMedia(mid);
+  pushHistory();
+  renderAll();
+  toast('Added to the timeline');
+}
+
+/* ------------------------------------------------------- Google Drive storage
+   Client-side only: the user signs in with Google Identity Services and the
+   browser talks to Drive directly. No server of ours ever sees the files.
+   Needs an OAuth client id in config.js — see README. */
+
+const DRIVE = {
+  token: null,
+  exp: 0,
+  folder: null,
+  get clientId() {
+    return (window.PATRALEKH_CONFIG && window.PATRALEKH_CONFIG.driveClientId) || '';
+  },
+  configured() {
+    return !!this.clientId;
+  },
+  async loadGis() {
+    if (window.google && window.google.accounts && window.google.accounts.oauth2) return;
+    await new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.onload = res;
+      s.onerror = () => rej(new Error('could not load Google sign-in'));
+      document.head.appendChild(s);
+    });
+  },
+  async connect() {
+    if (!this.configured()) throw new Error('Drive is not configured (add an OAuth client id)');
+    await this.loadGis();
+    return new Promise((res, rej) => {
+      const tc = google.accounts.oauth2.initTokenClient({
+        client_id: this.clientId,
+        scope: 'https://www.googleapis.com/auth/drive.file',
+        callback: (r) => {
+          if (r.error) return rej(new Error(r.error));
+          this.token = r.access_token;
+          this.exp = Date.now() + ((r.expires_in || 3600) - 90) * 1000;
+          res(this.token);
+        },
+      });
+      tc.requestAccessToken({ prompt: this.token ? '' : 'consent' });
+    });
+  },
+  async auth() {
+    if (this.token && Date.now() < this.exp) return this.token;
+    return this.connect();
+  },
+  async api(path, opts) {
+    const token = await this.auth();
+    const r = await fetch('https://www.googleapis.com' + path, Object.assign({}, opts, { headers: Object.assign({ Authorization: 'Bearer ' + token }, (opts && opts.headers) || {}) }));
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw new Error((j.error && j.error.message) || 'Drive error ' + r.status);
+    }
+    return r;
+  },
+  async ensureFolder() {
+    if (this.folder) return this.folder;
+    const q = encodeURIComponent("name='Patralekh' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+    const r = await this.api('/drive/v3/files?q=' + q + '&fields=files(id,name)');
+    const j = await r.json();
+    if (j.files && j.files.length) {
+      this.folder = j.files[0].id;
+      return this.folder;
+    }
+    const c = await this.api('/drive/v3/files?fields=id', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Patralekh', mimeType: 'application/vnd.google-apps.folder' }),
+    });
+    const cj = await c.json();
+    this.folder = cj.id;
+    return this.folder;
+  },
+  async uploadBlob(name, mime, blob, parents) {
+    const folder = await this.ensureFolder();
+    const body = new FormData();
+    body.append('metadata', new Blob([JSON.stringify({ name, mimeType: mime, parents: parents || [folder] })], { type: 'application/json' }));
+    body.append('file', blob);
+    const r = await this.api('/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime', { method: 'POST', body });
+    return r.json();
+  },
+  async saveProject(rec) {
+    const folder = await this.ensureFolder();
+    const mediaOut = [];
+    for (const m of rec.media || []) {
+      const f = await LIB.getFile(m.id);
+      if (!f || !f.blob) continue;
+      const up = await this.uploadBlob(m.name || 'media', f.type || 'application/octet-stream', f.blob);
+      mediaOut.push({ id: m.id, name: m.name, kind: m.kind, type: f.type, duration: m.duration, w: m.w, h: m.h, driveId: up.id });
+    }
+    const payload = {
+      app: 'Patralekh',
+      version: 2,
+      name: rec.name,
+      updated: Date.now(),
+      state: JSON.parse(rec.json),
+      media: mediaOut,
+    };
+    const up = await this.uploadBlob((rec.name || 'project') + '.patra.json', 'application/json', new Blob([JSON.stringify(payload)], { type: 'application/json' }), [folder]);
+    return up;
+  },
+  async listProjects() {
+    const folder = await this.ensureFolder();
+    const q = encodeURIComponent("'" + folder + "' in parents and trashed=false and name contains '.patra.json'");
+    const r = await this.api('/drive/v3/files?q=' + q + '&fields=files(id,name,modifiedTime,size)&orderBy=modifiedTime desc&pageSize=50');
+    const j = await r.json();
+    return j.files || [];
+  },
+  async loadProject(id) {
+    const r = await this.api('/drive/v3/files/' + id + '?alt=media');
+    const rec = await r.json();
+    for (const m of rec.media || []) {
+      if (!m.driveId) continue;
+      const br = await this.api('/drive/v3/files/' + m.driveId + '?alt=media');
+      m.blob = await br.blob();
+    }
+    return rec;
+  },
+};
+
+async function applyDriveProject(rec) {
+  for (const m of Object.values(media)) {
+    try {
+      URL.revokeObjectURL(m.url);
+    } catch (e) {}
+  }
+  Object.keys(media).forEach((k) => delete media[k]);
+  for (const m of rec.media || []) {
+    if (!m.blob) continue;
+    media[m.id] = { id: m.id, kind: m.kind, name: m.name, url: URL.createObjectURL(m.blob), blob: m.blob, duration: m.duration, w: m.w, h: m.h };
+    await LIB.putFile({ id: m.id, name: m.name, kind: m.kind, type: m.blob.type, duration: m.duration, w: m.w, h: m.h, size: m.blob.size, blob: m.blob, added: Date.now() });
+  }
+  state.aspect = rec.state.aspect;
+  state.tracks = rec.state.tracks;
+  state.clips = rec.state.clips;
+  state.name = rec.name || 'Untitled project';
+  state.projectId = uid();
+  selectedId = null;
+  if ($('#projName')) $('#projName').value = state.name;
+  if ($('#aspectSel')) $('#aspectSel').value = state.aspect;
+  if ($('#aspectBadge')) $('#aspectBadge').textContent = state.aspect;
+  resizeCanvas();
+  renderAll();
+  pushHistory();
+  await saveToLibrary(true);
+  toast('Opened from Google Drive');
+}
+
+async function toggleDrive() {
+  const btn = $('#btnDrive');
+  try {
+    if (DRIVE.token && Date.now() < DRIVE.exp) {
+      DRIVE.token = null;
+      HOME.driveReady = false;
+      HOME.drive = [];
+      if (btn) btn.textContent = 'Connect Google Drive';
+      renderDrive();
+      return;
+    }
+    if (btn) btn.textContent = 'Connecting…';
+    await DRIVE.connect();
+    if (btn) btn.textContent = 'Google Drive ✓';
+    await refreshDrive();
+    toast('Google Drive connected');
+  } catch (e) {
+    if (btn) btn.textContent = DRIVE.configured() ? 'Connect Google Drive' : 'Drive not configured';
+    toast(e.message || 'Could not connect');
+  }
+}
+
 /* ------------------------------------------------------------------- boot */
 
 function boot() {
@@ -3658,6 +4185,7 @@ function boot() {
   renderAll();
   if ($('#projName')) $('#projName').value = state.name;
   $$('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === (LEFT_TABS.indexOf(b.dataset.tab) >= 0 ? leftTab : rightTab)));
+  showHome();
   curSnap = snapshot();
   requestAnimationFrame(loop);
   if (!window.MediaRecorder) toast('Recording needs Chrome or Firefox');

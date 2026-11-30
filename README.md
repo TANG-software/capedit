@@ -13,6 +13,38 @@ netlify/functions/transcribe.mjs    Netlify adapter for the same code
 shared/transcribe.js                provider calls, normalised to {w,s,e} words
 ```
 
+## Where projects are saved
+
+Two places, and the app is honest about which one it is using.
+
+**This browser** — every project and every imported file goes into IndexedDB. No
+account, no upload, works offline. The home screen lists all projects with a
+thumbnail and all files with their size; opening one restores its clips *and*
+its media, because the blobs are kept in a separate `files` store and the project
+record references them by id (so a file used twice is stored once).
+
+**The user's Google Drive** — optional. With an OAuth client id in `config.js`,
+the "Connect Google Drive" button signs the user in with Google Identity Services
+(scope `drive.file`, so the app only ever sees files it created itself) and the
+browser talks to the Drive API directly. Projects are written to a `Patralekh`
+folder as `<name>.patra.json`, with each media file uploaded alongside and
+referenced by its Drive id. There is no server of ours in the path.
+
+### Turning Drive on
+
+1. `console.cloud.google.com` → new project
+2. APIs & Services → enable **Google Drive API**
+3. OAuth consent screen → External → add yourself as a test user
+4. Credentials → OAuth client ID → Web application
+5. Authorised JavaScript origins: your site, e.g. `https://tang-software.github.io`
+   and `http://localhost:8787`. Leave redirect URIs empty — this flow has none.
+6. Paste the client id into `config.js` (`window.PATRALEKH_CONFIG.driveClientId`)
+
+Until that is done the button reads "Drive not configured" and everything else
+works normally. Note `drive.file` is a non-sensitive scope, so a consent screen
+does not need Google verification for personal use, but a public app should still
+publish its privacy policy on the consent screen.
+
 ## Run locally
 
 ```bash
