@@ -1,2 +1,8 @@
 User-agent: *
 Allow: /
+
+# AdSense crawler (needed if you ever apply)
+User-agent: Mediapartners-Google
+Allow: /
+
+Sitemap: https://tang-software.github.io/capedit/sitemap.xml
