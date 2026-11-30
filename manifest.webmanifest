@@ -1,6 +1,6 @@
 {
-  "name": "StarEdit — video editor",
-  "short_name": "StarEdit",
+  "name": "Vitar Edit — video editor",
+  "short_name": "Vitar Edit",
   "description": "Free, offline, high quality video editor for India",
   "start_url": "./index.html",
   "display": "standalone",

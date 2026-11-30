@@ -4002,7 +4002,7 @@ async function recordVoiceover() {
    Panel widths and timeline height are draggable and remembered per browser. */
 
 const LAYOUT = {
-  key: 'staredit.layout',
+  key: 'vitar.layout',
   v: { lw: 296, rw: 296, tlh: 224, lc: false, rc: false, focus: false },
   load() {
     try {
@@ -4351,7 +4351,7 @@ const DRIVE = {
   exp: 0,
   folder: null,
   get clientId() {
-    const c = window.STAREDIT_CONFIG || window.PATRALEKH_CONFIG || {};
+    const c = window.VITAR_CONFIG || window.STAREDIT_CONFIG || window.PATRALEKH_CONFIG || {};
     return c.driveClientId || '';
   },
   configured() {
@@ -4400,7 +4400,7 @@ const DRIVE = {
   },
   async ensureFolder() {
     if (this.folder) return this.folder;
-    const q = encodeURIComponent("name='StarEdit' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+    const q = encodeURIComponent("name='Vitar Edit' and mimeType='application/vnd.google-apps.folder' and trashed=false");
     const r = await this.api('/drive/v3/files?q=' + q + '&fields=files(id,name)');
     const j = await r.json();
     if (j.files && j.files.length) {
@@ -4410,7 +4410,7 @@ const DRIVE = {
     const c = await this.api('/drive/v3/files?fields=id', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'StarEdit', mimeType: 'application/vnd.google-apps.folder' }),
+      body: JSON.stringify({ name: 'Vitar Edit', mimeType: 'application/vnd.google-apps.folder' }),
     });
     const cj = await c.json();
     this.folder = cj.id;
@@ -4434,14 +4434,14 @@ const DRIVE = {
       mediaOut.push({ id: m.id, name: m.name, kind: m.kind, type: f.type, duration: m.duration, w: m.w, h: m.h, driveId: up.id });
     }
     const payload = {
-      app: 'StarEdit',
+      app: 'Vitar Edit',
       version: 2,
       name: rec.name,
       updated: Date.now(),
       state: JSON.parse(rec.json),
       media: mediaOut,
     };
-    const up = await this.uploadBlob((rec.name || 'project') + '.staredit.json', 'application/json', new Blob([JSON.stringify(payload)], { type: 'application/json' }), [folder]);
+    const up = await this.uploadBlob((rec.name || 'project') + '.vitar.json', 'application/json', new Blob([JSON.stringify(payload)], { type: 'application/json' }), [folder]);
     return up;
   },
   async listProjects() {
