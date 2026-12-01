@@ -231,6 +231,7 @@ const FONTS = {
 const state = {
   name: 'Untitled project',
   aspect: '9:16',
+  bg: { mode: 'blur', color: '#000000', blur: 26, dim: 0.18 },
   clips: [],
   tracks: [
     { id: 'V1', kind: 'visual', label: 'Main' },
@@ -741,7 +742,9 @@ function drawVisual(clip, time) {
   const sy = Math.max(0, sh * (cr.t || 0));
   const cw = Math.max(8, sw * (1 - (cr.l || 0) - (cr.r || 0)));
   const chh = Math.max(8, sh * (1 - (cr.t || 0) - (cr.b || 0)));
-  const cover = Math.max(W / cw, H / chh) * clip.scale * tr.scale;
+  const fitMode = clip.fit === 'cover' ? 'cover' : 'contain';
+  const base = fitMode === 'cover' ? Math.max(W / cw, H / chh) : Math.min(W / cw, H / chh);
+  const cover = base * clip.scale * tr.scale;
 
   ctx.save();
   if (tr.circle) {
@@ -759,6 +762,8 @@ function drawVisual(clip, time) {
   ctx.translate(W / 2 + clip.x * W + tr.dx, H / 2 + clip.y * H + tr.dy);
   if (clip.rotate || tr.rotate) ctx.rotate(((clip.rotate + (tr.rotate || 0)) * Math.PI) / 180);
   if (clip.flipH) ctx.scale(-1, 1);
+  const bgm = state.bg || { mode: 'blur' };
+  if (fitMode === 'contain' && bgm.mode === 'blur') drawBlurFill(el, sx, sy, cw, chh, W, H);
   try {
     ctx.drawImage(el, sx, sy, cw, chh, (-cw * cover) / 2, (-chh * cover) / 2, cw * cover, chh * cover);
   } catch (e) {
@@ -767,6 +772,41 @@ function drawVisual(clip, time) {
   ctx.restore();
   ctx.globalCompositeOperation = 'source-over';
   ctx.filter = 'none';
+}
+
+/* CapCut's answer to a mismatched ratio: the clip is fitted, and the gaps are
+   filled with a blurred, over-scaled copy of the same frame. Painted at quarter
+   resolution so the blur costs almost nothing. */
+let _bgCv = null;
+
+function drawBlurFill(el, sx, sy, sw, sh, W, H) {
+  const bg = state.bg || {};
+  if (!_bgCv) _bgCv = document.createElement('canvas');
+  const q = 0.25;
+  const bw = Math.max(32, Math.round(W * q));
+  const bh = Math.max(32, Math.round(H * q));
+  if (_bgCv.width !== bw || _bgCv.height !== bh) {
+    _bgCv.width = bw;
+    _bgCv.height = bh;
+  }
+  const g = _bgCv.getContext('2d');
+  const scale = Math.max(bw / sw, bh / sh) * 1.12;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, bw, bh);
+  g.filter = 'blur(' + Math.max(2, (bg.blur == null ? 26 : bg.blur) * q) + 'px) brightness(0.82)';
+  try {
+    g.drawImage(el, sx, sy, sw, sh, (bw - sw * scale) / 2, (bh - sh * scale) / 2, sw * scale, sh * scale);
+  } catch (e) {}
+  g.filter = 'none';
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.drawImage(_bgCv, 0, 0, W, H);
+  if (bg.dim) {
+    ctx.fillStyle = 'rgba(0,0,0,' + bg.dim + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
 }
 
 function drawStickerClip(clip, time) {
@@ -1082,7 +1122,8 @@ function renderFrame(time) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.filter = 'none';
   ctx.globalAlpha = 1;
-  ctx.fillStyle = '#000';
+  const bg = state.bg || { mode: 'blur' };
+  ctx.fillStyle = bg.mode === 'color' ? bg.color || '#000' : '#000';
   ctx.fillRect(0, 0, W, H);
   const order = state.tracks.map((tr) => tr.id);
   const active = state.clips
@@ -1250,7 +1291,7 @@ function toast(msg) {
    are rebuilt on demand by elFor()/ensureAudio(). */
 function snapshot() {
   return JSON.stringify(
-    { aspect: state.aspect, clips: state.clips, tracks: state.tracks, name: state.name },
+    { aspect: state.aspect, bg: state.bg, clips: state.clips, tracks: state.tracks, name: state.name },
     (k, v) => (k === '_el' || k === '_nodes' ? undefined : v)
   );
 }
@@ -1276,6 +1317,7 @@ function updateUndoBtns() {
 function applySnapshot(json) {
   const s = JSON.parse(json);
   state.aspect = s.aspect;
+  state.bg = s.bg || { mode: 'blur', color: '#000000', blur: 26, dim: 0.18 };
   state.name = s.name;
   state.tracks = s.tracks;
   state.clips = s.clips.map((c) => {
@@ -1679,6 +1721,7 @@ function panelHTML(tab, c) {
   if (tab === 'media') return mediaPanel();
   if (tab === 'templates') return templatesPanel();
   if (tab === 'stickers') return stickersPanel();
+  if (tab === 'canvas') return canvasPanel();
   if (tab === 'backgrounds') return backgroundsPanel();
   if (tab === 'captions') return captionsPanel();
   if (tab === 'text') return textPanel(c);
@@ -2560,6 +2603,80 @@ function addRange() {
   toast('Section added (' + dur.toFixed(1) + 's)');
 }
 
+/* ------------------------------------------------------------ canvas settings */
+
+function canvasPanel() {
+  const bg = state.bg || { mode: 'blur', color: '#000000', blur: 26, dim: 0.18 };
+  setTimeout(() => {
+    $$('[data-bgmode]').forEach((b) =>
+      b.addEventListener('click', () => {
+        state.bg = Object.assign({}, bg, { mode: b.dataset.bgmode });
+        pushHistory();
+        renderAll();
+      })
+    );
+    const bl = $('#bgBlur');
+    if (bl)
+      onRange(bl, (v) => {
+        state.bg.blur = v;
+        requestRender();
+      });
+    const dm = $('#bgDim');
+    if (dm)
+      onRange(dm, (v) => {
+        state.bg.dim = v;
+        requestRender();
+      });
+    const col = $('#bgColor');
+    if (col)
+      col.addEventListener('input', () => {
+        state.bg.color = col.value;
+        requestRender();
+      });
+    const fitC = $('#fitContain');
+    const fitF = $('#fitFill');
+    const c = getClip(selectedId);
+    if (c && fitC && fitF) {
+      fitC.addEventListener('click', () => {
+        c.fit = 'contain';
+        pushHistory();
+        renderAll();
+      });
+      fitF.addEventListener('click', () => {
+        c.fit = 'cover';
+        pushHistory();
+        renderAll();
+      });
+    }
+  });
+  const c = getClip(selectedId);
+  const showFit = c && (c.kind === 'video' || c.kind === 'image');
+  return `<p class="hint">When a clip's shape does not match the canvas, it is fitted and the gaps are filled. This is what CapCut does when you switch a vertical video to 16:9.</p>
+  <div class="lbl">Gap fill</div>
+  <div class="chips">
+    ${[
+      ['blur', 'Blurred copy'],
+      ['color', 'Solid colour'],
+      ['none', 'Black'],
+    ]
+      .map(([v, n]) => `<button class="chip ${bg.mode === v ? 'on' : ''}" data-bgmode="${v}">${n}</button>`)
+      .join('')}
+  </div>
+  ${bg.mode === 'blur' ? `<label class="row"><span>Blur</span><input id="bgBlur" type="range" min="0" max="60" step="1" value="${bg.blur == null ? 26 : bg.blur}" data-bind="bb"><b>${bg.blur == null ? 26 : bg.blur}</b></label>
+  <label class="row"><span>Dim</span><input id="bgDim" type="range" min="0" max="0.7" step="0.02" value="${bg.dim || 0}" data-bind="bd"><b>${Math.round((bg.dim || 0) * 100)}%</b></label>` : ''}
+  ${bg.mode === 'color' ? `<label class="row"><span>Colour</span><input id="bgColor" type="color" value="${bg.color || '#000000'}"></label>` : ''}
+  ${
+    showFit
+      ? `<div class="lbl">This clip</div>
+  <div class="chips">
+    <button class="chip ${c.fit !== 'cover' ? 'on' : ''}" id="fitContain">Fit inside</button>
+    <button class="chip ${c.fit === 'cover' ? 'on' : ''}" id="fitFill">Fill the frame</button>
+  </div>
+  <p class="hint">Fit keeps the whole picture visible; fill crops the edges to cover the canvas.</p>`
+      : ''
+  }`;
+}
+
 function stickersPanel() {
   setTimeout(() => {
     if (!$('[data-emoji]')) return;
@@ -2860,7 +2977,7 @@ function fmtSize(bytes) {
 
 function projectJSON() {
   return JSON.stringify(
-    { aspect: state.aspect, clips: state.clips, tracks: state.tracks, name: state.name },
+    { aspect: state.aspect, bg: state.bg, clips: state.clips, tracks: state.tracks, name: state.name },
     (k, v) => (k === '_el' || k === '_nodes' || k === '_cleanEl' ? undefined : v)
   );
 }
@@ -2935,6 +3052,7 @@ async function loadFromLibrary(id) {
     }
     const s = JSON.parse(rec.json);
     state.aspect = s.aspect;
+    state.bg = s.bg || { mode: 'blur', color: '#000000', blur: 26, dim: 0.18 };
     state.tracks = s.tracks;
     state.clips = s.clips;
     state.name = rec.name;
@@ -4582,6 +4700,7 @@ async function newProject() {
   state.clips = [];
   state.name = 'Untitled project';
   state.aspect = '9:16';
+  state.bg = { mode: 'blur', color: '#000000', blur: 26, dim: 0.18 };
   state.projectId = uid();
   state.tracks = [
     { id: 'V1', kind: 'visual', label: 'Main' },
@@ -4749,6 +4868,7 @@ async function applyDriveProject(rec) {
     await LIB.putFile({ id: m.id, name: m.name, kind: m.kind, type: m.blob.type, duration: m.duration, w: m.w, h: m.h, size: m.blob.size, blob: m.blob, added: Date.now() });
   }
   state.aspect = rec.state.aspect;
+  state.bg = rec.state.bg || { mode: 'blur', color: '#000000', blur: 26, dim: 0.18 };
   state.tracks = rec.state.tracks;
   state.clips = rec.state.clips;
   state.name = rec.name || 'Untitled project';

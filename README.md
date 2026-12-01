@@ -20,6 +20,15 @@ the right, and the timeline height — double-click any handle to reset. Each si
 panel collapses with its `‹` / `›` button, and the `⤢` button in the top bar
 hides both for a clean preview. The arrangement is remembered per browser.
 
+## Canvas and gap fill
+
+Change the ratio and the picture is no longer cropped to death. Clips are fitted
+(contained) and the gaps are filled the way CapCut does it: a blurred, over-scaled
+copy of the same frame behind the clip. The **Canvas** tab sets the fill —
+*Blurred copy* with blur and dim sliders, *Solid colour* with a colour picker, or
+*Black* — and the choice is saved with the project. A single clip can be switched
+between *Fit inside* and *Fill the frame* when you do want the crop.
+
 ## Cutting
 
 The timeline clips carry a **filmstrip** (a frame from the video, the picture
