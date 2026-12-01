@@ -90,6 +90,26 @@ works normally. Note `drive.file` is a non-sensitive scope, so a consent screen
 does not need Google verification for personal use, but a public app should still
 publish its privacy policy on the consent screen.
 
+## Install it as an app
+
+There is nothing to download. The site is the app.
+
+**Android / desktop Chrome** — tap **Install app** in the top bar; Chrome shows its
+own install prompt and the app lands on the home screen, opening full screen with
+no address bar.
+
+**iPhone / iPad** — open it in Safari, tap Share, then **Add to Home Screen**. iOS
+does not allow installing from any other browser, which is why the sheet spells
+that out.
+
+Because it is a PWA there is no store review, no download and **no updates**: the
+installed icon loads the live site, so a deploy is picked up on the next open. The
+service worker caches the shell so it also opens with no network at all; the shell
+is network-first, so an update is never stuck behind a stale cache.
+
+On first visit a small card offers to install. It closes itself after a minute,
+never opens on its own again, and the **Install app** button stays in the bar.
+
 ## Run locally
 
 ```bash

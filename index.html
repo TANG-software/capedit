@@ -17,6 +17,7 @@
     <div class="brand"><i>V</i><span>Vitar Edit</span></div>
     <div class="spacer"></div>
     <span class="storebadge" id="storeBadge">Saved on this device</span>
+    <button class="tb" id="btnInstall">Install app</button>
     <button class="tb" id="btnDrive">Connect Google Drive</button>
     <button class="tb primary" id="btnNewProject">+ New project</button>
   </header>
@@ -152,6 +153,31 @@
     <h3 id="busyTitle">Working…</h3>
     <div class="expbar"><div id="busyPct"></div></div>
     <div id="busyNote"></div>
+  </div>
+</div>
+
+<div id="suggestWrap">
+  <div class="suggest">
+    <button class="suggestx" id="suggestX" title="Close">×</button>
+    <div class="suggesticon">✦</div>
+    <b>Keep Vitar Edit one tap away</b>
+    <p>Install it on your phone. It opens full screen, works offline, and never needs an update — it is always the latest version.</p>
+    <div class="suggestrow">
+      <button class="btn primary" id="suggestInstall">Install</button>
+      <button class="btn" id="suggestLater">Not now</button>
+    </div>
+    <span class="suggesttimer" id="suggestTimer"></span>
+  </div>
+</div>
+
+<div id="installWrap">
+  <div class="expcard">
+    <h3 id="installTitle">Install Vitar Edit</h3>
+    <div id="installBody"></div>
+    <div class="btnrow" style="justify-content:center;margin-top:10px">
+      <button class="btn" id="installClose">Close</button>
+      <button class="btn primary" id="installGo">Install now</button>
+    </div>
   </div>
 </div>
 

@@ -4906,11 +4906,164 @@ async function toggleDrive() {
   }
 }
 
+/* ================================================================== install
+   One app, installed from the browser: Android and desktop get the native
+   prompt, iOS gets the two-tap Share → Add to Home Screen route. Nothing to
+   download and nothing to update — the installed app is the live site. */
+
+const PWA = {
+  prompt: null,
+  installed: false,
+  key: 'vitar.install.seen',
+  dismissedAt: 0,
+
+  platform() {
+    const ua = navigator.userAgent || '';
+    const iOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const android = /Android/.test(ua);
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    return { iOS, android, standalone };
+  },
+
+  seen() {
+    try {
+      return localStorage.getItem(this.key) === '1';
+    } catch (e) {
+      return false;
+    }
+  },
+
+  markSeen() {
+    try {
+      localStorage.setItem(this.key, '1');
+    } catch (e) {}
+  },
+
+  init() {
+    const p = this.platform();
+    this.installed = p.standalone;
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this.prompt = e;
+      this.updateButton();
+    });
+    window.addEventListener('appinstalled', () => {
+      this.installed = true;
+      this.prompt = null;
+      this.markSeen();
+      this.updateButton();
+      toast('Installed — it is on your home screen now');
+    });
+
+    const b = $('#btnInstall');
+    if (b) b.addEventListener('click', () => this.sheet());
+    const sg = $('#suggestInstall');
+    if (sg) sg.addEventListener('click', () => { this.closeSuggest(); this.sheet(); });
+    const sx = $('#suggestX');
+    if (sx) sx.addEventListener('click', () => this.closeSuggest());
+    const sl = $('#suggestLater');
+    if (sl) sl.addEventListener('click', () => this.closeSuggest());
+    const ic = $('#installClose');
+    if (ic) ic.addEventListener('click', () => $('#installWrap').classList.remove('show'));
+    const ig = $('#installGo');
+    if (ig) ig.addEventListener('click', () => this.go());
+
+    this.updateButton();
+    if (!this.seen() && !this.installed) setTimeout(() => this.suggest(), 4000);
+  },
+
+  updateButton() {
+    const b = $('#btnInstall');
+    if (!b) return;
+    const p = this.platform();
+    b.textContent = this.installed ? 'Installed ✓' : 'Install app';
+    b.style.opacity = this.installed ? '.6' : '1';
+    b.title = p.iOS ? 'Add to Home Screen on iPhone or iPad' : 'Install on this device';
+  },
+
+  suggest() {
+    if (this.installed || this.seen()) return;
+    const w = $('#suggestWrap');
+    if (!w) return;
+    w.classList.add('show');
+    let left = 60;
+    const label = $('#suggestTimer');
+    const tick = () => {
+      left -= 1;
+      if (label) label.textContent = 'closes in ' + left + 's';
+      if (left <= 0) this.closeSuggest();
+    };
+    if (label) label.textContent = 'closes in ' + left + 's';
+    this.timer = setInterval(tick, 1000);
+  },
+
+  closeSuggest() {
+    const w = $('#suggestWrap');
+    if (w) w.classList.remove('show');
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    // seen either way: it never opens on its own again
+    this.markSeen();
+  },
+
+  sheet(force) {
+    if (this.installed) return toast('Already installed on this device');
+    const p = this.platform();
+    const which = force || (p.iOS ? 'ios' : 'android');
+    const title = $('#installTitle');
+    const body = $('#installBody');
+    const go = $('#installGo');
+    if (!body) return;
+    if (title) title.textContent = 'Install Vitar Edit';
+
+    const steps = {
+      android: `<ol class="steps">
+        <li>Open this page in <b>Chrome</b> (or Edge) on the phone.</li>
+        <li>Tap the browser menu <b>⋮</b> → <b>Install app</b> — or the install icon in the address bar.</li>
+        <li>Confirm. It opens full screen and works offline.</li>
+      </ol>`,
+      ios: `<ol class="steps">
+        <li>Open this page in <b>Safari</b> — iOS only installs from Safari, not Chrome.</li>
+        <li>Tap <b>Share</b> — the square with the arrow, at the bottom of the screen.</li>
+        <li>Scroll and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+      </ol>`,
+    };
+
+    body.innerHTML = `<div class="chips" style="margin-bottom:10px">
+        <button class="chip ${which === 'android' ? 'on' : ''}" data-inst="android">Android</button>
+        <button class="chip ${which === 'ios' ? 'on' : ''}" data-inst="ios">iPhone / iPad</button>
+      </div>` + steps[which] +
+      (which === 'android' && this.prompt
+        ? `<p class="hint">This browser can install it right now.</p>`
+        : `<p class="hint">No store, no download, no updates — the installed app is the live site.</p>`);
+
+    $$('[data-inst]').forEach((b2) => b2.addEventListener('click', () => this.sheet(b2.dataset.inst)));
+    if (go) go.style.display = which === 'android' && this.prompt ? '' : 'none';
+    $('#installWrap').classList.add('show');
+  },
+
+  async go() {
+    if (!this.prompt) return this.sheet();
+    try {
+      this.prompt.prompt();
+      const choice = await this.prompt.userChoice;
+      this.prompt = null;
+      $('#installWrap').classList.remove('show');
+      if (choice && choice.outcome === 'accepted') toast('Installing…');
+    } catch (e) {
+      toast('Could not open the install prompt');
+    }
+  },
+};
+
 /* ------------------------------------------------------------------- boot */
 
 function boot() {
   AI.load();
   LAYOUT.load();
+  PWA.init();
   if (isMobileLayout()) hostPanel();
   resizeCanvas();
   wire();
