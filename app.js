@@ -5580,11 +5580,34 @@ function loadAdsterra() {
   }
 }
 
+/* An unfilled ad unit leaves its container in the page as an empty box — which
+   reads as a black hole. After a few seconds, any slot with nothing in it is
+   collapsed. */
+function checkAdFill() {
+  setTimeout(() => {
+    for (const [rowId, slotId] of [['#adNativeRow', '#adNative'], ['#adBannerRow', '#adBanner']]) {
+      const row = $(rowId);
+      const slot = $(slotId);
+      if (!row || !slot) continue;
+      const kid = slot.querySelector('iframe, img, ins, div[id^="container-"]');
+      const painted = kid && (kid.offsetHeight > 12 || kid.offsetWidth > 12);
+      if (!painted) {
+        row.hidden = true;
+        ADS.status[(rowId || '').slice(1)] = 'empty — hidden';
+      } else {
+        ADS.status[(rowId || '').slice(1)] = 'filled';
+      }
+    }
+    paintAdDebug();
+  }, 4000);
+}
+
 function initAds() {
   const cfg = adCfg();
   if (!cfg) return;
   renderAdStrip();
   loadAdsterra();
+  checkAdFill();
   if (document.querySelector('script[data-vitar-ad]:not([data-retried])')) return;
 
   // push and the in-page banner run everywhere, including inside a project —

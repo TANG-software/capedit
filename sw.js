@@ -5,9 +5,9 @@
  * forever. Icons and the manifest are cache-first because they never change
  * without a new filename. Everything degrades to the cache when offline. */
 
-const CACHE = 'vitar-v1';
+const CACHE = 'vitar-v2';
 const SHELL = ['./', './index.html', './app.js', './style.css', './config.js', './manifest.webmanifest'];
-const ASSETS = ['./icons/icon-192.png', './icons/icon-512.png'];
+const ASSETS = ['./icons/icon-192.png?v=3', './icons/icon-512.png?v=3'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

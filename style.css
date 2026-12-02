@@ -212,7 +212,8 @@ ol.steps b{color:var(--txt)}
 /* -------------------------------------------------------------- hero + ad strip */
 .adrow{display:flex;justify-content:center;padding:6px 0 14px}
 .adrow[hidden]{display:none}
-.adslot{width:100%;max-width:728px;min-height:0;display:flex;justify-content:center}
+.adslot{width:100%;max-width:728px;min-height:0;display:flex;justify-content:center;overflow:hidden}
+.adslot iframe{background:transparent;border:0}
 .adslot iframe,.adslot img{max-width:100%}
 #adNative{max-width:100%}
 
