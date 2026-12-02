@@ -67,6 +67,7 @@ body:not(.editing) .app{display:none}
 .topbar::-webkit-scrollbar{display:none}
 .topbar>*{flex:0 0 auto}
 .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;letter-spacing:.2px}
+.brand img{width:26px;height:26px;border-radius:7px;display:block;object-fit:cover}
 .brand i{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;font-style:normal;font-size:13px;color:#fff;font-weight:800}
 .projname{border:1px solid transparent;background:transparent;border-radius:8px;padding:6px 10px;font-size:13.5px;font-weight:600;min-width:120px;max-width:280px}
 .projname:hover{border-color:var(--line)}
