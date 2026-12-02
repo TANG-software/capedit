@@ -4883,6 +4883,7 @@ function showHome() {
 
 async function showEditor() {
   document.body.classList.add('editing');
+  hideAdOverlays();
   resizeCanvas();
   renderAll();
   layoutStage();
@@ -5412,23 +5413,66 @@ const PWA = {
 };
 
 /* --------------------------------------------------------------------- ads
-   Off unless config.js sets ads.enabled and ads.src. Loaded once, after the
-   home screen is up, so it never competes with the editor starting. */
+   Four Monetag formats, each behind its own switch in config.js. Nothing is
+   injected until the home screen is up, and nothing is injected at all if the
+   visitor is already inside the editor — a full-screen interstitial over a
+   timeline would lose work. */
+
+function adScript(src, zone) {
+  const s = document.createElement('script');
+  s.src = src;
+  if (zone) s.dataset.zone = zone;
+  s.async = true;
+  s.setAttribute('data-cfasync', 'false');
+  s.setAttribute('data-vitar-ad', zone || 'push');
+  s.onerror = () => console.warn('ad tag failed:', src);
+  (document.body || document.documentElement).appendChild(s);
+  return s;
+}
 
 function initAds() {
   const cfg = (window.VITAR_CONFIG && window.VITAR_CONFIG.ads) || {};
-  if (!cfg.enabled || !cfg.src) return;
+  if (!cfg.enabled) return;
+  if (document.body.classList.contains('editing')) return;
   if (document.querySelector('script[data-vitar-ad]')) return;
-  const s = document.createElement('script');
-  s.src = cfg.src;
-  s.async = true;
-  s.setAttribute('data-cfasync', 'false');
-  s.setAttribute('data-vitar-ad', '1');
-  s.onerror = () => console.warn('ad tag failed to load');
-  document.head.appendChild(s);
+
+  if (cfg.push && cfg.push.on && cfg.push.src) adScript(cfg.push.src);
+  if (cfg.inpage && cfg.inpage.on && cfg.inpage.src) adScript(cfg.inpage.src, cfg.inpage.zone);
+  if (cfg.vignette && cfg.vignette.on && cfg.vignette.src) adScript(cfg.vignette.src, cfg.vignette.zone);
+
+  // the direct link is never embedded — it is a sponsored link that opens in a
+  // new tab, so it costs nothing until someone chooses to click it
+  if (cfg.direct) {
+    const f = document.querySelector('.homefoot');
+    if (f && !f.querySelector('[data-sponsor]')) {
+      const sp = document.createElement('a');
+      sp.href = cfg.direct;
+      sp.target = '_blank';
+      sp.rel = 'noopener sponsored nofollow';
+      sp.setAttribute('data-sponsor', '1');
+      sp.textContent = 'Sponsored';
+      sp.title = 'Opens a sponsored page in a new tab';
+      f.appendChild(sp);
+    }
+  }
 }
 
-/* ------------------------------------------------------------------- boot */
+/* Once the editor is open, an interstitial must not cover the timeline. Ad
+   overlays are third-party elements, so this hides the common containers
+   rather than pretending it can unload the script. */
+function hideAdOverlays() {
+  if (!(window.VITAR_CONFIG && window.VITAR_CONFIG.ads && window.VITAR_CONFIG.ads.enabled)) return;
+  for (const sel of ['#onesignal-slidedown-container', '.monetag-vignette', '[id^="monetag"]', '[class*="vignette"]', '[id*="vignette"]']) {
+    try {
+      document.querySelectorAll(sel).forEach((el) => {
+        if (el.closest('.app') || el.closest('#home')) return;
+        el.style.display = 'none';
+      });
+    } catch (e) {}
+  }
+}
+
+/* ------------------------------------------------------------------- boot *//* ------------------------------------------------------------------- boot */
 
 function boot() {
   AI.load();

@@ -101,6 +101,20 @@ works normally. Note `drive.file` is a non-sensitive scope, so a consent screen
 does not need Google verification for personal use, but a public app should still
 publish its privacy policy on the consent screen.
 
+## Advertising
+
+Four Monetag formats, each with its own switch in `config.js`: push notification, an
+in-page banner, a full-screen vignette, and a direct link (rendered as a labelled
+"Sponsored" link that opens in a new tab, never embedded). All are off unless
+`ads.enabled` is true.
+
+Ads load 2.5 seconds after the home screen appears, and never when a project is already
+open. Opening a project also hides any ad overlay, because a full-screen interstitial on
+top of a timeline is how you lose someone's work.
+
+The push format registers its own service worker, which competes with ours for the site
+scope — if offline mode ever stops working, that is the switch to turn off first.
+
 ## Install it as an app
 
 There is nothing to download. The site is the app.

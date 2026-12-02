@@ -17,20 +17,23 @@
 window.VITAR_CONFIG = {
   driveClientId: '',
 
-  /* Advertising (optional).
+  /* Advertising.
    *
-   * Left off on purpose: an ad script runs third-party code in every visitor's
-   * browser and changes what the privacy policy has to say, so it is not
-   * something to switch on by accident.
+   * Four Monetag formats, each with its own switch so one can be turned off
+   * without touching the others. Set enabled:false to load none of them.
    *
-   * To enable: open your ad network dashboard, copy the on-page tag it gives
-   * you, and paste its src here. For Monetag the tag looks like
-   *   https://<your-domain>/act/files/tag.min.js?z=<your-zone-id>
-   * but use the exact line from your dashboard — do not guess it.
-   * The privacy policy already describes what happens when this is on.
+   *   push     — asks the visitor for notification permission and registers a
+   *              service worker. That worker competes with ours for the site
+   *              scope, so if offline mode stops working, this is the switch.
+   *   inpage   — the banner that sits inside the page. Least intrusive.
+   *   vignette — full-screen interstitial. Covers the whole viewport.
+   *   direct   — a sponsored link; opens in a new tab, never embedded.
    */
   ads: {
-    enabled: false,
-    src: '',
+    enabled: true,
+    push: { on: true, src: 'https://5gvci.com/act/files/tag.min.js?z=12404392' },
+    inpage: { on: true, zone: '12404397', src: 'https://nap5k.com/tag.min.js' },
+    vignette: { on: true, zone: '12404398', src: 'https://n6wxm.com/vignette.min.js' },
+    direct: 'https://uplcm.com/4/12404400',
   },
 };
