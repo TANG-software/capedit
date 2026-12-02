@@ -5399,12 +5399,30 @@ const PWA = {
   },
 };
 
+/* --------------------------------------------------------------------- ads
+   Off unless config.js sets ads.enabled and ads.src. Loaded once, after the
+   home screen is up, so it never competes with the editor starting. */
+
+function initAds() {
+  const cfg = (window.VITAR_CONFIG && window.VITAR_CONFIG.ads) || {};
+  if (!cfg.enabled || !cfg.src) return;
+  if (document.querySelector('script[data-vitar-ad]')) return;
+  const s = document.createElement('script');
+  s.src = cfg.src;
+  s.async = true;
+  s.setAttribute('data-cfasync', 'false');
+  s.setAttribute('data-vitar-ad', '1');
+  s.onerror = () => console.warn('ad tag failed to load');
+  document.head.appendChild(s);
+}
+
 /* ------------------------------------------------------------------- boot */
 
 function boot() {
   AI.load();
   LAYOUT.load();
   PWA.init();
+  setTimeout(initAds, 2500);
   if (isMobileLayout()) hostPanel();
   resizeCanvas();
   wire();

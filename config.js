@@ -16,4 +16,21 @@
  */
 window.VITAR_CONFIG = {
   driveClientId: '',
+
+  /* Advertising (optional).
+   *
+   * Left off on purpose: an ad script runs third-party code in every visitor's
+   * browser and changes what the privacy policy has to say, so it is not
+   * something to switch on by accident.
+   *
+   * To enable: open your ad network dashboard, copy the on-page tag it gives
+   * you, and paste its src here. For Monetag the tag looks like
+   *   https://<your-domain>/act/files/tag.min.js?z=<your-zone-id>
+   * but use the exact line from your dashboard — do not guess it.
+   * The privacy policy already describes what happens when this is on.
+   */
+  ads: {
+    enabled: false,
+    src: '',
+  },
 };
