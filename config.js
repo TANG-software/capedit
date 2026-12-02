@@ -35,5 +35,12 @@ window.VITAR_CONFIG = {
     inpage: { on: true, zone: '12404397', src: 'https://nap5k.com/tag.min.js' },
     vignette: { on: true, zone: '12404398', src: 'https://n6wxm.com/vignette.min.js' },
     direct: 'https://uplcm.com/4/12404400',
+
+    /* Any other network's tags go here — Adsterra, PropellerAds, whatever.
+       Each entry is injected exactly like the Monetag ones, with the same
+       retry and the same ?ads=debug readout. Paste as many as you need:
+         extra: [{ key: 'adsterra-socialbar', src: 'https://...' }]
+       key only has to be unique; it is what the debug panel shows. */
+    extra: [],
   },
 };

@@ -115,6 +115,10 @@ top of a timeline is how you lose someone's work.
 The push format registers its own service worker, which competes with ours for the site
 scope — if offline mode ever stops working, that is the switch to turn off first.
 
+Other networks go in `ads.extra`, which takes any list of `{ key, src, zone }` and treats
+them exactly like the built-in ones — same retry, same `?ads=debug` readout. That is how
+an Adsterra Social Bar or display banner is added without touching app.js.
+
 ## Install it as an app
 
 There is nothing to download. The site is the app.

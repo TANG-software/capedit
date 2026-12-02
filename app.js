@@ -5538,6 +5538,13 @@ function initAds() {
   if (cfg.push && cfg.push.on && cfg.push.src) adScript('push', cfg.push.src);
   if (cfg.inpage && cfg.inpage.on && cfg.inpage.src) adScript('inpage', cfg.inpage.src, cfg.inpage.zone);
 
+  // any other network's tags, verbatim
+  if (Array.isArray(cfg.extra)) {
+    cfg.extra.forEach((t, i) => {
+      if (t && t.src) adScript(t.key || 'extra' + i, t.src, t.zone);
+    });
+  }
+
   // the vignette covers the whole viewport, so it only fires on the home screen
   if (cfg.vignette && cfg.vignette.on && cfg.vignette.src && !document.body.classList.contains('editing')) {
     adScript('vignette', cfg.vignette.src, cfg.vignette.zone);
