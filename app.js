@@ -5263,9 +5263,29 @@ const PWA = {
     const ua = navigator.userAgent || '';
     const iOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const android = /Android/.test(ua);
-    const standalone =
-      window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-    return { iOS, android, standalone };
+    return { iOS, android, standalone: this.isApp() };
+  },
+
+  /* True whenever we are already running as the app rather than a browser tab:
+     an installed PWA (any display mode), the iOS home-screen app, the Android
+     WebView, or a Trusted Web Activity. */
+  isApp() {
+    try {
+      for (const mode of ['standalone', 'minimal-ui', 'fullscreen', 'window-controls-overlay']) {
+        if (window.matchMedia && window.matchMedia('(display-mode: ' + mode + ')').matches) return true;
+      }
+    } catch (e) {}
+    if (window.navigator.standalone === true) return true;
+    const ua = navigator.userAgent || '';
+    // the APK stamps its own token on the user agent
+    if (ua.indexOf('VitarEditApp') !== -1) return true;
+    // fallback: an Android WebView served from the app's own loopback server
+    const host = location.hostname;
+    const loopback = host === '127.0.0.1' || host === 'localhost' || host === '::1';
+    if (loopback && /; wv\)/.test(ua)) return true;
+    // Trusted Web Activity
+    if (document.referrer && document.referrer.indexOf('android-app://') === 0) return true;
+    return false;
   },
 
   seen() {
@@ -5283,11 +5303,11 @@ const PWA = {
   },
 
   init() {
-    const p = this.platform();
-    this.installed = p.standalone;
+    this.installed = this.isApp();
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
+      if (this.installed) return;
       this.prompt = e;
       this.updateButton();
     });
@@ -5320,13 +5340,22 @@ const PWA = {
     const b = $('#btnInstall');
     if (!b) return;
     const p = this.platform();
-    b.textContent = this.installed ? 'Installed ✓' : 'Install app';
-    b.style.opacity = this.installed ? '.6' : '1';
+    if (this.installed) {
+      // already the app — the offer is noise, so remove it entirely
+      b.style.display = 'none';
+      b.setAttribute('aria-hidden', 'true');
+      const w = $('#suggestWrap');
+      if (w) w.classList.remove('show');
+      return;
+    }
+    b.style.display = '';
+    b.removeAttribute('aria-hidden');
+    b.textContent = 'Install app';
     b.title = p.iOS ? 'Add to Home Screen on iPhone or iPad' : 'Install on this device';
   },
 
   suggest() {
-    if (this.installed || this.seen()) return;
+    if (this.installed || this.isApp() || this.seen()) return;
     const w = $('#suggestWrap');
     if (!w) return;
     w.classList.add('show');
@@ -5351,6 +5380,11 @@ const PWA = {
   },
 
   sheet(force) {
+    if (this.isApp()) {
+      this.installed = true;
+      this.updateButton();
+      return;
+    }
     const p = this.platform();
     const which = force || (p.iOS ? 'ios' : 'android');
     const title = $('#installTitle');

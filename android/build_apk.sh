@@ -25,7 +25,7 @@ cp -r ../icons assets/www/ 2>/dev/null || true
 echo "[1/6] resources"
 "$BT/aapt2" compile --dir res -o build/res.zip
 "$BT/aapt2" link -o build/base.apk -I "$AJ" --manifest AndroidManifest.xml -A assets \
-  --min-sdk-version 24 --target-sdk-version 34 --version-code 4 --version-name 2.0 \
+  --min-sdk-version 24 --target-sdk-version 34 --version-code 5 --version-name 2.1 \
   -0 wasm -0 onnx -0 wav build/res.zip
 
 echo "[2/6] java -> class"

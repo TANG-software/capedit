@@ -46,6 +46,8 @@ import java.net.URLDecoder;
  */
 public class MainActivity extends Activity {
 
+    private static final String APP_UA_TAG = "VitarEditApp/2.0";
+
     private static final int REQ_FILE = 1001;
     private static final int REQ_MIC = 1002;
 
@@ -84,6 +86,10 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setSupportZoom(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        // Tell the page it is already inside the app. Without this the WebView
+        // reports itself as an ordinary browser, so the site offers to "install"
+        // the app the user is already running.
+        s.setUserAgentString(s.getUserAgentString() + " " + APP_UA_TAG);
 
         web.setWebChromeClient(new WebChromeClient() {
             @Override
