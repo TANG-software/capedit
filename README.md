@@ -125,6 +125,14 @@ Other networks go in `ads.extra`, which takes any list of `{ key, src, zone }` a
 them exactly like the built-in ones — same retry, same `?ads=debug` readout. That is how
 an Adsterra Social Bar or display banner is added without touching app.js.
 
+## The Android app
+
+The APK loads the live site (`vitar-edit.onrender.com`) rather than the bundled copy,
+because ad networks refuse to serve on a loopback origin — the app showed no ads at all
+while it loaded from `127.0.0.1`. If the live site cannot be reached within 9 seconds,
+or the main frame fails, it falls back to the bundled copy in `assets/www`, which still
+works offline with no ads.
+
 ## Install it as an app
 
 There is nothing to download. The site is the app.

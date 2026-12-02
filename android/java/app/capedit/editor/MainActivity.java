@@ -10,6 +10,8 @@ import android.content.res.AssetFileDescriptor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
@@ -20,7 +22,10 @@ import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import java.io.BufferedReader;
@@ -46,7 +51,12 @@ import java.net.URLDecoder;
  */
 public class MainActivity extends Activity {
 
-    private static final String APP_UA_TAG = "VitarEditApp/2.0";
+    private static final String APP_UA_TAG = "VitarEditApp/2.1";
+    // Ad networks will not serve ads to a loopback origin, so the app loads the
+    // live site and falls back to the bundled copy only when there is no network.
+    private static final String LIVE_URL = "https://vitar-edit.onrender.com/";
+    private boolean loadedLive = false;
+    private boolean fellBack = false;
 
     private static final int REQ_FILE = 1001;
     private static final int REQ_MIC = 1002;
@@ -61,6 +71,17 @@ public class MainActivity extends Activity {
     private Uri outUri;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private void fallbackToLocal(final int port) {
+        if (fellBack) return;
+        fellBack = true;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (web != null) web.loadUrl("http://127.0.0.1:" + port + "/index.html");
+            }
+        });
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -121,7 +142,50 @@ public class MainActivity extends Activity {
         });
 
         web.addJavascriptInterface(new Bridge(), "CapEditAndroid");
-        web.loadUrl("http://127.0.0.1:" + port + "/index.html");
+
+        final int localPort = port;
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                String host = u.getHost() == null ? "" : u.getHost();
+                boolean ours = host.endsWith("onrender.com") || host.equals("127.0.0.1") || host.equals("localhost")
+                        || host.endsWith("github.io");
+                if (ours) return false;                       // keep the app in the WebView
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));   // ads and offers open outside
+                } catch (Exception e) { }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                if (url != null && url.startsWith("http://127.0.0.1")) return;
+                loadedLive = true;
+            }
+
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
+                if (req.isForMainFrame()) fallbackToLocal(localPort);
+            }
+
+            @SuppressWarnings("deprecation")
+            @Override
+            public void onReceivedError(WebView v, int code, String desc, String failingUrl) {
+                fallbackToLocal(localPort);
+            }
+        });
+
+        web.loadUrl(LIVE_URL);
+
+        // if the network is too slow to be useful, do not leave the user staring
+        // at a blank screen — switch to the bundled copy
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!loadedLive && !fellBack) fallbackToLocal(localPort);
+            }
+        }, 9000);
 
         if (Build.VERSION.SDK_INT >= 23
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
