@@ -214,6 +214,8 @@ ol.steps b{color:var(--txt)}
 .adrow[hidden]{display:none}
 .adslot{width:100%;max-width:728px;min-height:0;display:flex;justify-content:center;overflow:hidden}
 .adslot iframe{background:transparent;border:0}
+.adslot{align-items:flex-start}
+.adslot>div{height:auto!important;min-height:0!important}
 .adslot iframe,.adslot img{max-width:100%}
 #adNative{max-width:100%}
 

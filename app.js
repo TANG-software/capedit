@@ -5583,23 +5583,61 @@ function loadAdsterra() {
 /* An unfilled ad unit leaves its container in the page as an empty box — which
    reads as a black hole. After a few seconds, any slot with nothing in it is
    collapsed. */
-function checkAdFill() {
-  setTimeout(() => {
-    for (const [rowId, slotId] of [['#adNativeRow', '#adNative'], ['#adBannerRow', '#adBanner']]) {
-      const row = $(rowId);
-      const slot = $(slotId);
-      if (!row || !slot) continue;
-      const kid = slot.querySelector('iframe, img, ins, div[id^="container-"]');
-      const painted = kid && (kid.offsetHeight > 12 || kid.offsetWidth > 12);
-      if (!painted) {
-        row.hidden = true;
-        ADS.status[(rowId || '').slice(1)] = 'empty — hidden';
-      } else {
-        ADS.status[(rowId || '').slice(1)] = 'filled';
-      }
+/* Adsterra's native container reserves a tall box and paints its cards at the
+   bottom of it, which reads as a black hole above the ads. Measure the real
+   content and clip the slot to it. */
+function trimAdSlot(rowId, slotId) {
+  const row = $(rowId);
+  const slot = $(slotId);
+  if (!row || !slot) return;
+  const kids = Array.from(slot.querySelectorAll('a, img, iframe, ins')).filter((k) => k.offsetHeight > 0 || k.offsetWidth > 0);
+  if (!kids.length) {
+    row.hidden = true;
+    ADS.status[rowId.slice(1)] = 'empty — hidden';
+    return;
+  }
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (const k of kids) {
+    const r = k.getBoundingClientRect();
+    if (r.height < 1) continue;
+    top = Math.min(top, r.top);
+    bottom = Math.max(bottom, r.bottom);
+  }
+  const contentH = Math.max(0, Math.round(bottom - top));
+  if (!isFinite(top) || contentH < 20) {
+    row.hidden = true;
+    ADS.status[rowId.slice(1)] = 'empty — hidden';
+    return;
+  }
+  const slotBox = slot.getBoundingClientRect();
+  const gap = Math.round(slotBox.height - contentH);
+  ADS.status[rowId.slice(1)] = 'filled ' + contentH + 'px (box ' + Math.round(slotBox.height) + ')';
+  if (gap > 40) {
+    // clip the empty band: align the content to the top, then shrink to fit
+    slot.style.display = 'flex';
+    slot.style.alignItems = 'flex-start';
+    slot.style.height = contentH + 'px';
+    slot.style.minHeight = '0';
+    slot.style.overflow = 'hidden';
+    const inner = slot.firstElementChild;
+    if (inner) {
+      inner.style.height = 'auto';
+      inner.style.minHeight = '0';
     }
+  }
+  row.hidden = false;
+}
+
+function checkAdFill() {
+  const run = () => {
+    trimAdSlot('#adNativeRow', '#adNative');
+    trimAdSlot('#adBannerRow', '#adBanner');
     paintAdDebug();
-  }, 4000);
+  };
+  setTimeout(run, 3500);
+  setTimeout(run, 8000);
+  setTimeout(run, 15000);
 }
 
 function initAds() {
