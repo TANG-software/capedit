@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
 <meta name="theme-color" content="#0e0f13">
 <meta name="monetag" content="f7ca8b63235a6df37ded7525c3419d72">
-<meta name="description" content="Vitar Edit — online video editor">
+<meta name="description" content="Vitar Edit — the best free video editor you can open in a browser. Multi-track timeline, auto captions, 40 transitions, picture-in-picture. No watermark, no sign-up, works offline.">
 <title>Vitar Edit — video editor</title>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -13,8 +13,8 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Vitar Edit">
 <meta property="og:url" content="https://tang-software.github.io/capedit/">
-<meta property="og:title" content="Vitar Edit — a video editor in your browser">
-<meta property="og:description" content="Trim, caption, add effects and export 1080p. Free, no watermark, works offline — your footage never leaves your device.">
+<meta property="og:title" content="Vitar Edit — the best free video editor in your browser">
+<meta property="og:description" content="Multi-track timeline, auto captions, 40 transitions, picture-in-picture. Export 1080p with no watermark, no sign-up, no install. Works offline.">
 <meta property="og:image" content="https://tang-software.github.io/capedit/icons/og-image.jpg">
 <meta property="og:image:secure_url" content="https://tang-software.github.io/capedit/icons/og-image.jpg">
 <meta property="og:image:type" content="image/jpeg">
@@ -22,8 +22,8 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Vitar Edit — VE">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Vitar Edit — a video editor in your browser">
-<meta name="twitter:description" content="Trim, caption, add effects and export 1080p. Free, no watermark, works offline.">
+<meta name="twitter:title" content="Vitar Edit — the best free video editor in your browser">
+<meta name="twitter:description" content="Multi-track timeline, auto captions, 40 transitions, picture-in-picture. No watermark, no sign-up, works offline.">
 <meta name="twitter:image" content="https://tang-software.github.io/capedit/icons/og-image.jpg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
@@ -41,6 +41,15 @@
     <button class="tb primary" id="btnNewProject">+ New project</button>
   </header>
   <main class="homebody">
+    <section class="hero">
+      <h1>The best free video editor you can open in a browser</h1>
+      <p>Multi-track timeline, auto captions, 40 transitions, picture-in-picture, noise removal —
+      export 1080p with no watermark, no account and no install. It works offline, and your
+      footage never leaves your device.</p>
+      <div class="herochips">
+        <span>No watermark</span><span>No sign-up</span><span>Works offline</span><span>Android · iPhone · Desktop</span>
+      </div>
+    </section>
     <section class="hsec">
       <div class="hhead"><h2>Projects</h2><span class="hcount" id="projCount"></span></div>
       <div class="projgrid" id="projGrid"></div>
@@ -261,5 +270,6 @@
 </div>
 
 <script src="app.js"></script>
+<div id="adStrip" hidden></div>
 </body>
 </html>

@@ -4878,12 +4878,14 @@ function isEditing() {
 function showHome() {
   pause();
   document.body.classList.remove('editing');
+  renderAdStrip();
   refreshHome();
 }
 
 async function showEditor() {
   document.body.classList.add('editing');
   hideAdOverlays();
+  initAds();
   resizeCanvas();
   renderAll();
   layoutStage();
@@ -5447,66 +5449,136 @@ const PWA = {
 };
 
 /* --------------------------------------------------------------------- ads
-   Four Monetag formats, each behind its own switch in config.js. Nothing is
-   injected until the home screen is up, and nothing is injected at all if the
-   visitor is already inside the editor — a full-screen interstitial over a
-   timeline would lose work. */
+   Four Monetag formats behind switches in config.js, plus a sticky sponsored
+   strip we control ourselves. The network decides where its own banner lands;
+   the strip is the one placement whose position we can guarantee. */
 
-function adScript(src, zone) {
+const ADS = { status: {}, shown: 0 };
+
+function adScript(key, src, zone) {
   const s = document.createElement('script');
   s.src = src;
   if (zone) s.dataset.zone = zone;
   s.async = true;
   s.setAttribute('data-cfasync', 'false');
-  s.setAttribute('data-vitar-ad', zone || 'push');
-  s.onerror = () => console.warn('ad tag failed:', src);
+  s.setAttribute('data-vitar-ad', key);
+  ADS.status[key] = 'loading';
+  s.onload = () => {
+    ADS.status[key] = 'loaded';
+    paintAdDebug();
+  };
+  s.onerror = () => {
+    ADS.status[key] = 'failed';
+    paintAdDebug();
+    // one retry with a cache-buster — a blocked or half-cached tag is the most
+    // common reason a banner silently never appears
+    if (!s.dataset.retried) {
+      const again = document.createElement('script');
+      again.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now();
+      if (zone) again.dataset.zone = zone;
+      again.async = true;
+      again.setAttribute('data-cfasync', 'false');
+      again.setAttribute('data-vitar-ad', key);
+      again.dataset.retried = '1';
+      again.onload = () => {
+        ADS.status[key] = 'loaded (retry)';
+        paintAdDebug();
+      };
+      (document.body || document.documentElement).appendChild(again);
+    }
+  };
   (document.body || document.documentElement).appendChild(s);
   return s;
 }
 
-function initAds() {
-  const cfg = (window.VITAR_CONFIG && window.VITAR_CONFIG.ads) || {};
-  if (!cfg.enabled) return;
-  if (document.body.classList.contains('editing')) return;
-  if (document.querySelector('script[data-vitar-ad]')) return;
-
-  if (cfg.push && cfg.push.on && cfg.push.src) adScript(cfg.push.src);
-  if (cfg.inpage && cfg.inpage.on && cfg.inpage.src) adScript(cfg.inpage.src, cfg.inpage.zone);
-  if (cfg.vignette && cfg.vignette.on && cfg.vignette.src) adScript(cfg.vignette.src, cfg.vignette.zone);
-
-  // the direct link is never embedded — it is a sponsored link that opens in a
-  // new tab, so it costs nothing until someone chooses to click it
-  if (cfg.direct) {
-    const f = document.querySelector('.homefoot');
-    if (f && !f.querySelector('[data-sponsor]')) {
-      const sp = document.createElement('a');
-      sp.href = cfg.direct;
-      sp.target = '_blank';
-      sp.rel = 'noopener sponsored nofollow';
-      sp.setAttribute('data-sponsor', '1');
-      sp.textContent = 'Sponsored';
-      sp.title = 'Opens a sponsored page in a new tab';
-      f.appendChild(sp);
-    }
-  }
+function adCfg() {
+  const c = (window.VITAR_CONFIG && window.VITAR_CONFIG.ads) || {};
+  return c.enabled ? c : null;
 }
 
-/* Once the editor is open, an interstitial must not cover the timeline. Ad
-   overlays are third-party elements, so this hides the common containers
-   rather than pretending it can unload the script. */
+/* The sticky strip. Ours, so it is always in the same place and always labelled. */
+function renderAdStrip() {
+  const cfg = adCfg();
+  const strip = $('#adStrip');
+  if (!strip) return;
+  if (!cfg || !cfg.direct) {
+    strip.hidden = true;
+    document.body.classList.remove('hasadstrip');
+    return;
+  }
+  if (sessionStorage.getItem('vitar.adstrip.closed') === '1') {
+    strip.hidden = true;
+    document.body.classList.remove('hasadstrip');
+    return;
+  }
+  strip.innerHTML = `<span class="adtag">Ad</span>
+    <a class="adtxt" href="${cfg.direct}" target="_blank" rel="noopener sponsored nofollow">Sponsored — tap to see the offer</a>
+    <button class="adx" id="adStripX" title="Hide">×</button>`;
+  strip.hidden = false;
+  document.body.classList.add('hasadstrip');
+  const x = $('#adStripX');
+  if (x)
+    x.addEventListener('click', () => {
+      strip.hidden = true;
+      document.body.classList.remove('hasadstrip');
+      try {
+        sessionStorage.setItem('vitar.adstrip.closed', '1');
+      } catch (e) {}
+    });
+}
+
+function initAds() {
+  const cfg = adCfg();
+  if (!cfg) return;
+  renderAdStrip();
+  if (document.querySelector('script[data-vitar-ad]:not([data-retried])')) return;
+
+  // push and the in-page banner run everywhere, including inside a project —
+  // the editor is where most of the session time is spent
+  if (cfg.push && cfg.push.on && cfg.push.src) adScript('push', cfg.push.src);
+  if (cfg.inpage && cfg.inpage.on && cfg.inpage.src) adScript('inpage', cfg.inpage.src, cfg.inpage.zone);
+
+  // the vignette covers the whole viewport, so it only fires on the home screen
+  if (cfg.vignette && cfg.vignette.on && cfg.vignette.src && !document.body.classList.contains('editing')) {
+    adScript('vignette', cfg.vignette.src, cfg.vignette.zone);
+  }
+  paintAdDebug();
+}
+
+/* ?ads=debug — shows what each tag did, so "the banner is not showing" becomes
+   a fact instead of a guess. */
+function paintAdDebug() {
+  if (!/[?&]ads=debug/.test(location.search)) return;
+  let el = $('#adsDebug');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'adsDebug';
+    el.style.cssText =
+      'position:fixed;left:8px;bottom:56px;z-index:200;background:#000c;color:#fff;font:11px/1.6 ui-monospace,monospace;' +
+      'padding:8px 10px;border-radius:8px;border:1px solid #fff3;max-width:320px;white-space:pre-wrap';
+    document.body.appendChild(el);
+  }
+  const cfg = adCfg();
+  const lines = Object.keys(ADS.status).map((k) => k + ': ' + ADS.status[k]);
+  el.textContent =
+    'ads: ' + (cfg ? 'on' : 'OFF (config.ads.enabled)') + '\n' + (lines.join('\n') || 'no tags injected yet');
+}
+
+/* A full-screen interstitial must not sit on top of a timeline. Only the
+   vignette-shaped elements are hidden — the in-page banner is left alone. */
 function hideAdOverlays() {
-  if (!(window.VITAR_CONFIG && window.VITAR_CONFIG.ads && window.VITAR_CONFIG.ads.enabled)) return;
-  for (const sel of ['#onesignal-slidedown-container', '.monetag-vignette', '[id^="monetag"]', '[class*="vignette"]', '[id*="vignette"]']) {
+  if (!adCfg()) return;
+  for (const sel of ['[class*="vignette"]', '[id*="vignette"]', '#onesignal-slidedown-container']) {
     try {
       document.querySelectorAll(sel).forEach((el) => {
-        if (el.closest('.app') || el.closest('#home')) return;
+        if (el.closest('.app') || el.closest('#home') || el.id === 'adStrip') return;
         el.style.display = 'none';
       });
     } catch (e) {}
   }
 }
 
-/* ------------------------------------------------------------------- boot *//* ------------------------------------------------------------------- boot */
+/* ------------------------------------------------------------------- boot *//* ------------------------------------------------------------------- boot *//* ------------------------------------------------------------------- boot */
 
 function boot() {
   AI.load();
