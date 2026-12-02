@@ -57,6 +57,9 @@ body:not(.editing) .app{display:none}
 .fmeta b{display:block;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fmeta i{font-size:10.5px;color:var(--muted);font-style:normal}
 .factions{display:flex;gap:5px}
+.homefoot{display:flex;gap:16px;align-items:center;font-size:12px;color:var(--muted);padding-top:18px;border-top:1px solid var(--line);flex-wrap:wrap}
+.homefoot a{color:var(--dim);text-decoration:none}
+.homefoot a:hover{color:var(--txt)}
 .hempty{grid-column:1/-1;color:var(--muted);font-size:12.5px;padding:26px;border:1px dashed var(--line);border-radius:12px;text-align:center;line-height:1.7}
 
 /* ------------------------------------------------------------------ topbar */
@@ -207,6 +210,8 @@ ol.steps b{color:var(--txt)}
 .clip .clipIn{position:relative;z-index:1}
 .mwrap{position:relative}
 .mthumb{display:block;height:52px;border-radius:8px 8px 0 0;background-size:cover;background-position:center;margin:-6px -6px 5px}
+.mpip{position:absolute;top:4px;left:4px;width:22px;height:22px;border-radius:6px;background:rgba(10,11,14,.72);border:1px solid var(--line);color:#fff;font-size:11px;display:grid;place-items:center;opacity:0;transition:.15s}
+.mwrap:hover .mpip{opacity:1}
 .mrange{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:6px;background:rgba(10,11,14,.72);border:1px solid var(--line);color:#fff;font-size:12px;display:grid;place-items:center;opacity:0;transition:.15s}
 .mwrap:hover .mrange{opacity:1}
 .expcard.wide{width:min(560px,92vw)}

@@ -395,6 +395,49 @@ async function importFiles(files) {
   toast('Added to timeline');
 }
 
+/* ------------------------------------------------------- picture in picture
+   A second video track that draws over the main one. The overlay clip is just a
+   normal clip on V2: scale it, move it, crop it. */
+
+function ensureOverlayTrack() {
+  if (state.tracks.some((t) => t.id === 'V2')) return;
+  const at = state.tracks.findIndex((t) => t.id === 'V1');
+  state.tracks.splice(at >= 0 ? at + 1 : 0, 0, { id: 'V2', kind: 'visual', label: 'Overlay' });
+}
+
+function addAsOverlay(mediaId) {
+  const m = media[mediaId];
+  if (!m) return;
+  ensureOverlayTrack();
+  const c = addClipFromMedia(mediaId, 'V2');
+  if (!c) return;
+  c.start = Math.max(0, t);
+  c.scale = 0.34;
+  c.x = 0.29;
+  c.y = -0.32;
+  c.name = m.name + ' · PiP';
+  c.crop = { l: 0, r: 0, t: 0, b: 0 };
+  selectedId = c.id;
+  pushHistory();
+  renderAll();
+  setTab('adjust');
+  toast('Added as an overlay — drag the sliders to place it');
+}
+
+function makePiP() {
+  const c = getClip(selectedId);
+  if (!c || (c.kind !== 'video' && c.kind !== 'image')) return toast('Select a video or image first');
+  ensureOverlayTrack();
+  if (c.trackId !== 'V2') c.trackId = 'V2';
+  c.scale = 0.34;
+  c.x = 0.29;
+  c.y = -0.32;
+  c.crop = c.crop || { l: 0, r: 0, t: 0, b: 0 };
+  pushHistory();
+  renderAll();
+  toast('Now a picture-in-picture overlay');
+}
+
 function targetTrackFor(kind) {
   if (kind === 'audio') return 'A1';
   if (kind === 'text') return 'T1';
@@ -411,7 +454,7 @@ function addClipFromMedia(mediaId, trackId) {
     kind: m.kind,
     mediaId,
     name: m.name,
-    start: track === 'V1' || track === 'T1' ? endOfTrack(track) : 0,
+    start: track === 'V1' || track === 'T1' ? endOfTrack(track) : Math.max(0, t),
     dur: m.kind === 'image' ? 4 : Math.min(m.duration, 600),
     inPoint: 0,
     speed: 1,
@@ -763,7 +806,11 @@ function drawVisual(clip, time) {
   if (clip.rotate || tr.rotate) ctx.rotate(((clip.rotate + (tr.rotate || 0)) * Math.PI) / 180);
   if (clip.flipH) ctx.scale(-1, 1);
   const bgm = state.bg || { mode: 'blur' };
-  if (fitMode === 'contain' && bgm.mode === 'blur') drawBlurFill(el, sx, sy, cw, chh, W, H);
+  // only the main visual track paints the canvas backdrop — an overlay clip must
+  // not blur-fill the whole frame over the picture underneath it
+  const firstVisual = state.tracks.find((t) => t.kind === 'visual');
+  const isPrimary = !firstVisual || clip.trackId === firstVisual.id;
+  if (fitMode === 'contain' && bgm.mode === 'blur' && isPrimary) drawBlurFill(el, sx, sy, cw, chh, W, H);
   try {
     ctx.drawImage(el, sx, sy, cw, chh, (-cw * cover) / 2, (-chh * cover) / 2, cw * cover, chh * cover);
   } catch (e) {
@@ -1795,6 +1842,7 @@ function mediaPanel() {
         <span class="min">${escapeHtml(m.name.slice(0, 16))}</span>
         <span class="mid">${m.kind === 'image' ? 'image' : m.duration.toFixed(1) + 's'}</span>
       </button>
+      <button class="mpip" data-pip="${m.id}" title="Add as a picture-in-picture overlay">▣</button>
       ${m.kind === 'image' ? '' : `<button class="mrange" data-range="${m.id}" title="Add just a section">⌗</button>`}
     </div>`
     )
@@ -1817,6 +1865,7 @@ function mediaPanel() {
       })
       .catch(() => {});
     $$('[data-range]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); openRange(b.dataset.range); }));
+    $$('[data-pip]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); addAsOverlay(b.dataset.pip); }));
     $$('.mi').forEach((b) =>
       b.addEventListener('click', () => {
         addClipFromMedia(b.dataset.mid);
@@ -2195,6 +2244,8 @@ function adjustPanel(c) {
     onRange($('#adjY'), (v) => (c.y = v));
     onRange($('#adjRot'), (v) => (c.rotate = v));
     onRange($('#adjOp'), (v) => (c.opacity = v));
+    const pip = $('#mkPip');
+    if (pip) pip.addEventListener('click', makePiP);
     const srcDur = (media[c.mediaId] && media[c.mediaId].duration) || 600;
     const applyTrim = (inP, outP) => {
       inP = clamp(inP, 0, srcDur - 0.1);
@@ -2291,6 +2342,11 @@ function adjustPanel(c) {
   <label class="row"><span>Y</span><input id="adjY" type="range" min="-0.5" max="0.5" step="0.01" value="${c.y}" data-bind="y"><b>${c.y.toFixed(2)}</b></label>
   <label class="row"><span>Rotate</span><input id="adjRot" type="range" min="-180" max="180" step="1" value="${c.rotate}" data-bind="rot"><b>${c.rotate}</b></label>
   <label class="row"><span>Opacity</span><input id="adjOp" type="range" min="0" max="1" step="0.01" value="${c.opacity}" data-bind="op"><b>${Math.round(c.opacity * 100)}%</b></label>
+  ${
+    c.kind === 'video' || c.kind === 'image'
+      ? `<div class="btnrow"><button class="btn" id="mkPip">Make picture-in-picture</button></div>`
+      : ''
+  }
   <div class="lbl">Trim</div>
   <div class="row2">
     <label class="minifield"><span>In</span><input id="trIn" type="number" step="0.1" min="0" value="${(c.inPoint || 0).toFixed(2)}"></label>
@@ -4522,7 +4578,14 @@ function wireLayout() {
       LAYOUT.apply();
       LAYOUT.save();
     });
-  window.addEventListener('resize', () => LAYOUT.apply());
+  let rzPending = 0;
+  window.addEventListener('resize', () => {
+    if (rzPending) return;
+    rzPending = requestAnimationFrame(() => {
+      rzPending = 0;
+      LAYOUT.apply();
+    });
+  });
 }
 
 /* ============================================================ home screen
@@ -4704,6 +4767,7 @@ async function newProject() {
   state.projectId = uid();
   state.tracks = [
     { id: 'V1', kind: 'visual', label: 'Main' },
+    { id: 'V2', kind: 'visual', label: 'Overlay' },
     { id: 'T1', kind: 'text', label: 'Text' },
     { id: 'A1', kind: 'audio', label: 'Audio' },
   ];
