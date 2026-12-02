@@ -60,6 +60,7 @@ body:not(.editing) .app{display:none}
 .homefoot{display:flex;gap:16px;align-items:center;font-size:12px;color:var(--muted);padding-top:18px;border-top:1px solid var(--line);flex-wrap:wrap}
 .homefoot a{color:var(--dim);text-decoration:none}
 .homefoot a:hover{color:var(--txt)}
+.homefoot .dot{opacity:.5}
 .hempty{grid-column:1/-1;color:var(--muted);font-size:12.5px;padding:26px;border:1px dashed var(--line);border-radius:12px;text-align:center;line-height:1.7}
 
 /* ------------------------------------------------------------------ topbar */
