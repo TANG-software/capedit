@@ -5455,7 +5455,7 @@ const PWA = {
 
 const ADS = { status: {}, shown: 0 };
 
-function adScript(key, src, zone) {
+function adScript(key, src, zone, parent) {
   const s = document.createElement('script');
   s.src = src;
   if (zone) s.dataset.zone = zone;
@@ -5484,10 +5484,11 @@ function adScript(key, src, zone) {
         ADS.status[key] = 'loaded (retry)';
         paintAdDebug();
       };
-      (document.body || document.documentElement).appendChild(again);
+      (parent || document.body || document.documentElement).appendChild(again);
     }
   };
-  (document.body || document.documentElement).appendChild(s);
+  const host = parent || document.body || document.documentElement;
+  host.appendChild(s);
   return s;
 }
 
@@ -5575,7 +5576,9 @@ function loadAdsterra() {
         width: cfg.banner.width || 300,
         params: {},
       };
-      adScript('adsterra-banner', cfg.banner.src);
+      // inside the slot, not on <body> — Adsterra writes its iframe at the
+      // position of the script tag
+      adScript('adsterra-banner', cfg.banner.src, null, $('#adBanner') || undefined);
     }
   }
 }

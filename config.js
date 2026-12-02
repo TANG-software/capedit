@@ -36,12 +36,11 @@ window.VITAR_CONFIG = {
     adsterra: {
       on: true,
       socialBar: { on: true, src: 'https://bauval.org/14/4c9c11fbf7c40e13fe062d43f81a7481' },
-      /* Turned off: the creatives this zone serves are dating and gambling spam
-         ("Find single girls in your area"), which is not what should appear on a
-         tool used by teenagers. Ask your Adsterra manager to exclude the adult
-         and gambling categories for this zone, then set on: true again. */
+      /* Back on — it was the only unit actually filling. The creatives it served
+         were dating and gambling spam, so ask your Adsterra manager to exclude
+         the adult and gambling categories for this zone. */
       native: {
-        on: false,
+        on: true,
         src: 'https://bauval.org/21/20ccb25145042dccf777bb0e88884196',
         container: 'container-20ccb25145042dccf777bb0e88884196',
       },
