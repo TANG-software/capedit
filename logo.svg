@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 260" width="760" height="260" role="img" aria-label="Vitar Edit">
+  <title>Vitar Edit</title>
+  <defs>
+    <style type="text/css"><![CDATA[
+      @font-face {
+        font-family: 'VEScript';
+        src: url(data:font/ttf;base64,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) format('truetype');
+      }
+      .ve { font-family: 'VEScript', 'Segoe Script', 'Brush Script MT', cursive; }
+      .word { font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; }
+    ]]></style>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="38"/>
+    </filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch" result="t"/>
+      <feColorMatrix in="t" type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.32" intercept="-0.1"/></feComponentTransfer>
+    </filter>
+    <radialGradient id="vig" cx="0.5" cy="0.45" r="0.78">
+      <stop offset="52%" stop-color="#000" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0.5"/>
+    </radialGradient>
+    <filter id="tshadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="5" stdDeviation="9" flood-color="#1a0f33" flood-opacity="0.6"/>
+    </filter>
+      <radialGradient id="m0" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0%" stop-color="#7b3ff2" stop-opacity="0.95"/>
+        <stop offset="55%" stop-color="#7b3ff2" stop-opacity="0.55"/>
+        <stop offset="100%" stop-color="#7b3ff2" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="m1" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0%" stop-color="#ff2f87" stop-opacity="0.95"/>
+        <stop offset="55%" stop-color="#ff2f87" stop-opacity="0.55"/>
+        <stop offset="100%" stop-color="#ff2f87" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="m2" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0%" stop-color="#00c2ff" stop-opacity="0.95"/>
+        <stop offset="55%" stop-color="#00c2ff" stop-opacity="0.55"/>
+        <stop offset="100%" stop-color="#00c2ff" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="m3" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0%" stop-color="#ffb020" stop-opacity="0.95"/>
+        <stop offset="55%" stop-color="#ffb020" stop-opacity="0.55"/>
+        <stop offset="100%" stop-color="#ffb020" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="m4" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0%" stop-color="#22e6a8" stop-opacity="0.95"/>
+        <stop offset="55%" stop-color="#22e6a8" stop-opacity="0.55"/>
+        <stop offset="100%" stop-color="#22e6a8" stop-opacity="0"/>
+      </radialGradient>
+  </defs>
+  <clipPath id="rr"><rect width="760" height="260" rx="42"/></clipPath>
+  <g clip-path="url(#rr)">
+    <rect width="760" height="260" fill="#150c2b"/>
+    <g filter="url(#soft)" style="mix-blend-mode:screen" isolation="isolate">
+      <circle cx="198" cy="62" r="471" fill="url(#m0)">
+        <animate attributeName="cx" values="198;274;137;198" dur="14s" repeatCount="indefinite"/>
+        <animate attributeName="cy" values="62;94;42;62" dur="17s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="593" cy="57" r="418" fill="url(#m1)">
+        <animate attributeName="cx" values="593;669;532;593" dur="19s" repeatCount="indefinite"/>
+        <animate attributeName="cy" values="57;88;36;57" dur="13s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="167" cy="213" r="456" fill="url(#m2)">
+        <animate attributeName="cx" values="167;243;106;167" dur="16s" repeatCount="indefinite"/>
+        <animate attributeName="cy" values="213;244;192;213" dur="21s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="608" cy="208" r="395" fill="url(#m3)">
+        <animate attributeName="cx" values="608;684;547;608" dur="23s" repeatCount="indefinite"/>
+        <animate attributeName="cy" values="208;239;187;208" dur="15s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="395" cy="135" r="319" fill="url(#m4)">
+        <animate attributeName="cx" values="395;471;334;395" dur="27s" repeatCount="indefinite"/>
+        <animate attributeName="cy" values="135;166;114;135" dur="25s" repeatCount="indefinite"/>
+      </circle>
+    </g>
+    <rect width="760" height="260" fill="url(#vig)"/>
+    <rect width="760" height="260" filter="url(#grain)" opacity="0.35" style="mix-blend-mode:overlay"/>
+  </g>
+  <text class="ve" x="216" y="196" font-size="168" fill="#ffffff" text-anchor="middle" filter="url(#tshadow)">VE</text>
+  <g fill="#ffffff" class="word">
+    <text x="360" y="144" font-size="58" font-weight="700" letter-spacing="-0.4" filter="url(#tshadow)">Vitar Edit</text>
+    <text x="364" y="182" font-size="14" letter-spacing="5" fill="rgba(255,255,255,.85)">EDIT · CAPTION · EXPORT</text>
+  </g>
+  <rect x="1" y="1" width="758" height="258" rx="42" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2"/>
+</svg>
