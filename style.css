@@ -210,6 +210,12 @@ ol.steps{margin:0 0 8px;padding-left:20px;font-size:12.5px;line-height:1.75;colo
 ol.steps b{color:var(--txt)}
 
 /* -------------------------------------------------------------- hero + ad strip */
+.adrow{display:flex;justify-content:center;padding:6px 0 14px}
+.adrow[hidden]{display:none}
+.adslot{width:100%;max-width:728px;min-height:0;display:flex;justify-content:center}
+.adslot iframe,.adslot img{max-width:100%}
+#adNative{max-width:100%}
+
 .hero{padding:18px 4px 6px;max-width:760px}
 .hero h1{font-size:27px;line-height:1.25;letter-spacing:-.5px;margin:0 0 10px;font-weight:800}
 .hero p{margin:0 0 12px;color:var(--dim);font-size:13.5px;line-height:1.65}

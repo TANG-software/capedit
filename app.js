@@ -5501,7 +5501,8 @@ function renderAdStrip() {
   const cfg = adCfg();
   const strip = $('#adStrip');
   if (!strip) return;
-  if (!cfg || !cfg.direct) {
+  const target = cfg && (cfg.direct || (cfg.adsterra && cfg.adsterra.smartlink));
+  if (!cfg || !target) {
     strip.hidden = true;
     document.body.classList.remove('hasadstrip');
     return;
@@ -5512,7 +5513,7 @@ function renderAdStrip() {
     return;
   }
   strip.innerHTML = `<span class="adtag">Ad</span>
-    <a class="adtxt" href="${cfg.direct}" target="_blank" rel="noopener sponsored nofollow">Sponsored — tap to see the offer</a>
+    <a class="adtxt" href="${target}" target="_blank" rel="noopener sponsored nofollow">Sponsored — tap to see the offer</a>
     <button class="adx" id="adStripX" title="Hide">×</button>`;
   strip.hidden = false;
   document.body.classList.add('hasadstrip');
@@ -5527,10 +5528,63 @@ function renderAdStrip() {
     });
 }
 
+/* ------------------------------------------------------------------ Adsterra
+   Each unit is a separate switch in config.js. The native banner and the
+   300x250 need a container in the page and, for the banner, a global atOptions
+   that must exist BEFORE its script runs — get that order wrong and the unit
+   renders nothing with no error. */
+
+function adsterraCfg() {
+  const ads = (window.VITAR_CONFIG && window.VITAR_CONFIG.ads) || {};
+  return ads.enabled && ads.adsterra && ads.adsterra.on ? ads.adsterra : null;
+}
+
+function loadAdsterra() {
+  const cfg = adsterraCfg();
+  if (!cfg) return;
+
+  // social bar — body-level, no container
+  if (cfg.socialBar && cfg.socialBar.on && cfg.socialBar.src && !document.querySelector('script[data-vitar-ad="adsterra-social"]')) {
+    adScript('adsterra-social', cfg.socialBar.src);
+  }
+
+  // native banner — script plus its own container div
+  if (cfg.native && cfg.native.on && cfg.native.src) {
+    const row = $('#adNativeRow');
+    const slot = $('#adNative');
+    if (slot && !$('#' + cfg.native.container)) {
+      const d = document.createElement('div');
+      d.id = cfg.native.container;
+      slot.appendChild(d);
+      if (row) row.hidden = false;
+    }
+    if (!document.querySelector('script[data-vitar-ad="adsterra-native"]')) {
+      adScript('adsterra-native', cfg.native.src);
+    }
+  }
+
+  // 300x250 — atOptions first, then the script
+  if (cfg.banner && cfg.banner.on && cfg.banner.src) {
+    const row = $('#adBannerRow');
+    if (row) row.hidden = false;
+    if (!document.querySelector('script[data-vitar-ad="adsterra-banner"]')) {
+      window.atOptions = {
+        key: cfg.banner.key,
+        format: 'iframe',
+        height: cfg.banner.height || 250,
+        width: cfg.banner.width || 300,
+        params: {},
+      };
+      adScript('adsterra-banner', cfg.banner.src);
+    }
+  }
+}
+
 function initAds() {
   const cfg = adCfg();
   if (!cfg) return;
   renderAdStrip();
+  loadAdsterra();
   if (document.querySelector('script[data-vitar-ad]:not([data-retried])')) return;
 
   // push and the in-page banner run everywhere, including inside a project —

@@ -103,6 +103,12 @@ publish its privacy policy on the consent screen.
 
 ## Advertising
 
+Adsterra is the active network: Social Bar, a native banner below the hero, a 300×250 on
+the home screen, and a Smartlink behind the sticky "Sponsored" strip. The native banner
+and the 300×250 need containers in `index.html` (`#adNative`, `#adBanner`); the 300×250
+also needs a global `atOptions` set **before** its script runs, which `loadAdsterra()`
+does. Monetag's formats are still configured but switched off.
+
 Four Monetag formats, each with its own switch in `config.js`: push notification, an
 in-page banner, a full-screen vignette, and a direct link (rendered as a labelled
 "Sponsored" link that opens in a new tab, never embedded). All are off unless

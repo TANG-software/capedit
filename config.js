@@ -31,10 +31,31 @@ window.VITAR_CONFIG = {
    */
   ads: {
     enabled: true,
-    push: { on: true, src: 'https://5gvci.com/act/files/tag.min.js?z=12404392' },
-    inpage: { on: true, zone: '12404397', src: 'https://nap5k.com/tag.min.js' },
-    vignette: { on: true, zone: '12404398', src: 'https://n6wxm.com/vignette.min.js' },
-    direct: 'https://uplcm.com/4/12404400',
+
+    /* Adsterra. Each unit keeps its own switch. */
+    adsterra: {
+      on: true,
+      socialBar: { on: true, src: 'https://bauval.org/14/4c9c11fbf7c40e13fe062d43f81a7481' },
+      native: {
+        on: true,
+        src: 'https://bauval.org/21/20ccb25145042dccf777bb0e88884196',
+        container: 'container-20ccb25145042dccf777bb0e88884196',
+      },
+      banner: {
+        on: true,
+        key: 'b2ae43dc84a514bcced812a29ec35f79',
+        src: 'https://bauval.org/22/b2ae43dc84a514bcced812a29ec35f79',
+        width: 300,
+        height: 250,
+      },
+      smartlink: 'https://araplhn.org/4/359b2b6dccca1f1b1e2805cdc7d85484',
+    },
+
+    /* Monetag — off now that Adsterra is in. Flip back any time. */
+    push: { on: false, src: 'https://5gvci.com/act/files/tag.min.js?z=12404392' },
+    inpage: { on: false, zone: '12404397', src: 'https://nap5k.com/tag.min.js' },
+    vignette: { on: false, zone: '12404398', src: 'https://n6wxm.com/vignette.min.js' },
+    direct: 'https://araplhn.org/4/359b2b6dccca1f1b1e2805cdc7d85484',
 
     /* Any other network's tags go here — Adsterra, PropellerAds, whatever.
        Each entry is injected exactly like the Monetag ones, with the same
