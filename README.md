@@ -20,6 +20,17 @@ the right, and the timeline height — double-click any handle to reset. Each si
 panel collapses with its `‹` / `›` button, and the `⤢` button in the top bar
 hides both for a clean preview. The arrangement is remembered per browser.
 
+## Transitions
+
+40 of them, in the **Transitions** tab: four basic fades, eight slides, six
+wipes, six shapes (circle, iris, diamond, triangle, star, hexagon), four bar
+wipes, seven motion moves and five effects including glitch and whip pan.
+
+Each clip carries an **in** and an **out** transition, set independently. Length
+is a slider from 0.1 to 3 seconds and the easing is a choice of smooth, linear,
+ease-in, ease-out or back. Transitions draw on the canvas, so they export with
+the video exactly as previewed.
+
 ## Canvas and gap fill
 
 Change the ratio and the picture is no longer cropped to death. Clips are fitted

@@ -40,16 +40,80 @@ const FILTERS = LOOKS; // older projects store a key here; the keys still resolv
 
 const BLENDS = ['source-over', 'screen', 'multiply', 'overlay', 'lighten', 'darken', 'color-dodge', 'soft-light', 'difference'];
 
-const TRANSITIONS = {
-  none: 'None',
-  dissolve: 'Dissolve',
-  wipeLeft: 'Wipe →',
-  wipeUp: 'Wipe ↑',
-  slideUp: 'Slide up',
-  zoom: 'Zoom in',
-  blur: 'Blur in',
-  flash: 'Flash',
+const EASINGS = {
+  smooth: (p) => p * p * (3 - 2 * p),
+  linear: (p) => p,
+  easeIn: (p) => p * p,
+  easeOut: (p) => 1 - (1 - p) * (1 - p),
+  back: (p) => {
+    const c = 1.70158;
+    const q = p - 1;
+    return 1 + (c + 1) * q * q * q + c * q * q;
+  },
 };
+
+/* Every entry is a recipe: `k` is the primitive, the rest are its parameters.
+   The renderer turns a recipe plus a 0..1 progress into a draw state. */
+const TRANSITIONS = {
+  none: { n: 'None', k: 'none' },
+
+  dissolve: { n: 'Dissolve', k: 'alpha' },
+  fadeBlack: { n: 'From black', k: 'alpha', tint: '#000000' },
+  fadeWhite: { n: 'Flash white', k: 'alpha', tint: '#ffffff' },
+  glowIn: { n: 'Glow in', k: 'alpha', tint: '#7c5cff', soft: 1 },
+
+  slideUp: { n: 'Slide up', k: 'slide', dx: 0, dy: 1 },
+  slideDown: { n: 'Slide down', k: 'slide', dx: 0, dy: -1 },
+  slideLeft: { n: 'Slide left', k: 'slide', dx: 1, dy: 0 },
+  slideRight: { n: 'Slide right', k: 'slide', dx: -1, dy: 0 },
+  slideUpLeft: { n: 'Slide up-left', k: 'slide', dx: 1, dy: 1 },
+  slideUpRight: { n: 'Slide up-right', k: 'slide', dx: -1, dy: 1 },
+  slideDownLeft: { n: 'Slide down-left', k: 'slide', dx: 1, dy: -1 },
+  slideDownRight: { n: 'Slide down-right', k: 'slide', dx: -1, dy: -1 },
+
+  wipeLeft: { n: 'Wipe →', k: 'wipe', edge: 'left' },
+  wipeRight: { n: 'Wipe ←', k: 'wipe', edge: 'right' },
+  wipeUp: { n: 'Wipe ↑', k: 'wipe', edge: 'top' },
+  wipeDown: { n: 'Wipe ↓', k: 'wipe', edge: 'bottom' },
+  wipeDiag: { n: 'Wipe diagonal', k: 'wipe', edge: 'diag' },
+  wipeDiag2: { n: 'Wipe diagonal 2', k: 'wipe', edge: 'diag2' },
+
+  circle: { n: 'Circle open', k: 'circle' },
+  iris: { n: 'Iris', k: 'iris' },
+  diamond: { n: 'Diamond', k: 'poly', sides: 4, rot: 0 },
+  triangle: { n: 'Triangle', k: 'poly', sides: 3, rot: -Math.PI / 2 },
+  star: { n: 'Star', k: 'poly', sides: 5, rot: -Math.PI / 2, inner: 0.45 },
+  hexagon: { n: 'Hexagon', k: 'poly', sides: 6, rot: 0 },
+
+  blindsH: { n: 'Blinds →', k: 'blinds', n: 8, vertical: false },
+  blindsV: { n: 'Blinds ↓', k: 'blinds', n: 8, vertical: true },
+  splitH: { n: 'Split →←', k: 'split', vertical: false },
+  splitV: { n: 'Split ↑↓', k: 'split', vertical: true },
+
+  zoom: { n: 'Zoom in', k: 'zoom', from: 1.35 },
+  zoomOut: { n: 'Zoom out', k: 'zoom', from: 0.7 },
+  spin: { n: 'Spin in', k: 'spin', deg: 90 },
+  spinOut: { n: 'Spin out', k: 'spin', deg: -90 },
+  drop: { n: 'Drop in', k: 'slide', dx: 0, dy: -0.8, soft: 1 },
+  rise: { n: 'Rise', k: 'slide', dx: 0, dy: 0.55, soft: 1 },
+  swing: { n: 'Swing', k: 'spin', deg: 12 },
+
+  blurIn: { n: 'Blur in', k: 'blur' },
+  whip: { n: 'Whip pan', k: 'whip' },
+  glitch: { n: 'Glitch', k: 'glitch' },
+  shake: { n: 'Shake', k: 'shake' },
+  pulse: { n: 'Pulse', k: 'pulse' },
+};
+
+const TRANSITION_GROUPS = [
+  ['Basic', ['dissolve', 'fadeBlack', 'fadeWhite', 'glowIn']],
+  ['Slide', ['slideUp', 'slideDown', 'slideLeft', 'slideRight', 'slideUpLeft', 'slideUpRight', 'slideDownLeft', 'slideDownRight']],
+  ['Wipe', ['wipeLeft', 'wipeRight', 'wipeUp', 'wipeDown', 'wipeDiag', 'wipeDiag2']],
+  ['Shapes', ['circle', 'iris', 'diamond', 'triangle', 'star', 'hexagon']],
+  ['Bars', ['blindsH', 'blindsV', 'splitH', 'splitV']],
+  ['Motion', ['zoom', 'zoomOut', 'spin', 'spinOut', 'drop', 'rise', 'swing']],
+  ['Effects', ['blurIn', 'whip', 'glitch', 'shake', 'pulse']],
+];
 
 const TEXT_ANIMS = [
   ['none', 'None'],
@@ -713,50 +777,6 @@ function filterStr(clip) {
 }
 
 /* entry transition: works when the clip overlaps the one before it */
-function transitionState(clip, time, W, H) {
-  const st = { alpha: 1, dx: 0, dy: 0, scale: 1, blur: 0, clipRect: null, circle: 0, rotate: 0 };
-  const tr = clip.transIn;
-  if (!tr || !tr.type || tr.type === 'none') return st;
-  const d = Math.max(0.08, tr.dur || 0.6);
-  const q = clamp((time - clip.start) / d, 0, 1);
-  if (q >= 1) return st;
-  const e = q * q * (3 - 2 * q);
-  if (tr.type === 'dissolve' || tr.type === 'flash') st.alpha = e;
-  else if (tr.type === 'slideUp') {
-    st.dy = (1 - e) * H;
-    st.alpha = Math.min(1, e * 1.6);
-  } else if (tr.type === 'slideLeft') {
-    st.dx = (1 - e) * W;
-  } else if (tr.type === 'slideRight') {
-    st.dx = -(1 - e) * W;
-  } else if (tr.type === 'drop') {
-    st.dy = -(1 - e) * H * 0.6;
-    st.alpha = e;
-  } else if (tr.type === 'spin') {
-    st.rotate = (1 - e) * 90;
-    st.scale = 0.7 + 0.3 * e;
-    st.alpha = e;
-  } else if (tr.type === 'circle') {
-    st.circle = e;
-  } else if (tr.type === 'zoom') {
-    st.scale = 1.25 - 0.25 * e;
-    st.alpha = e;
-  } else if (tr.type === 'zoomOut') {
-    st.scale = 0.7 + 0.3 * e;
-    st.alpha = e;
-  } else if (tr.type === 'blur') {
-    st.blur = (1 - e) * 18;
-    st.alpha = e;
-  } else if (tr.type === 'wipeLeft') {
-    st.clipRect = [0, 0, W * e, H];
-  } else if (tr.type === 'wipeUp') {
-    st.clipRect = [0, H - H * e, W, H * e];
-  } else if (tr.type === 'split') {
-    st.clipRect = [0, 0, W * e, H];
-  }
-  return st;
-}
-
 function clipProgress(clip, time) {
   return clip.dur > 0 ? clamp((time - clip.start) / clip.dur, 0, 1) : 0;
 }
@@ -767,6 +787,167 @@ function fadeAlpha(clip, time) {
   if (clip.fadeIn > 0) a = Math.min(a, (time - clip.start) / clip.fadeIn);
   if (clip.fadeOut > 0) a = Math.min(a, (clip.start + clip.dur - time) / clip.fadeOut);
   return clamp(a, 0, 1);
+}
+
+/* Turns a recipe + progress into a draw state. Pure maths, no canvas. */
+function stateFor(def, p, W, H, easeName) {
+  const ease = EASINGS[easeName] || EASINGS.smooth;
+  const e = clamp(ease(clamp(p, 0, 1)), -0.5, 1.6);
+  const st = { alpha: 1, dx: 0, dy: 0, scale: 1, rotate: 0, blur: 0, path: null, glitch: 0, tint: null, tintA: 0 };
+  const k = (def && def.k) || 'none';
+  const q = 1 - e;
+  if (k === 'alpha') {
+    st.alpha = e;
+    if (def.tint) {
+      st.tint = def.tint;
+      st.tintA = q * (def.soft ? 0.7 : 1);
+    }
+  } else if (k === 'slide') {
+    st.dx = q * W * (def.dx || 0);
+    st.dy = q * H * (def.dy || 0);
+    st.alpha = Math.min(1, e * 2.4);
+  } else if (k === 'wipe') {
+    const edge = def.edge || 'left';
+    st.alpha = 1;
+    if (edge === 'left') st.path = { t: 'rect', x: 0, y: 0, w: W * e, h: H };
+    else if (edge === 'right') st.path = { t: 'rect', x: W - W * e, y: 0, w: W * e, h: H };
+    else if (edge === 'top') st.path = { t: 'rect', x: 0, y: 0, w: W, h: H * e };
+    else if (edge === 'bottom') st.path = { t: 'rect', x: 0, y: H - H * e, w: W, h: H * e };
+    else st.path = { t: 'diag', p: e, flip: edge === 'diag2' };
+  } else if (k === 'circle') {
+    st.path = { t: 'circle', r: Math.max(W, H) * 0.78 * e };
+  } else if (k === 'iris') {
+    st.path = { t: 'circle', r: Math.max(W, H) * 0.52 * e };
+    st.alpha = Math.min(1, e * 1.6);
+  } else if (k === 'poly') {
+    st.path = { t: 'poly', sides: def.sides || 5, rot: def.rot || 0, inner: def.inner || 0, r: Math.max(W, H) * 0.85 * e };
+  } else if (k === 'blinds') {
+    st.path = { t: 'blinds', n: def.n || 8, vertical: !!def.vertical, p: e };
+  } else if (k === 'split') {
+    st.path = { t: 'split', vertical: !!def.vertical, p: e };
+  } else if (k === 'zoom') {
+    const from = def.from == null ? 1.3 : def.from;
+    st.scale = from + (1 - from) * e;
+    st.alpha = Math.min(1, e * 1.5);
+  } else if (k === 'spin') {
+    st.rotate = q * (def.deg || 90);
+    st.scale = 0.72 + 0.28 * e;
+    st.alpha = Math.min(1, e * 1.4);
+  } else if (k === 'blur') {
+    st.blur = q * 26;
+    st.alpha = e;
+  } else if (k === 'whip') {
+    st.dx = q * W * 0.55;
+    st.blur = q * 30;
+    st.alpha = Math.min(1, e * 1.6);
+  } else if (k === 'glitch') {
+    st.glitch = q;
+    st.alpha = Math.min(1, 0.25 + e);
+  } else if (k === 'shake') {
+    st.dx = Math.sin(e * 60) * 16 * q;
+    st.dy = Math.cos(e * 47) * 10 * q;
+    st.alpha = Math.min(1, e * 2);
+  } else if (k === 'pulse') {
+    st.scale = 0.86 + 0.14 * e;
+    st.alpha = e;
+  }
+  return st;
+}
+
+function mergeStates(base, extra) {
+  if (!extra) return base;
+  base.alpha *= extra.alpha;
+  base.dx += extra.dx;
+  base.dy += extra.dy;
+  base.scale *= extra.scale;
+  base.rotate += extra.rotate;
+  base.blur = Math.max(base.blur, extra.blur);
+  base.glitch = Math.max(base.glitch, extra.glitch);
+  if (!base.path && extra.path) base.path = extra.path;
+  if (!base.tint && extra.tint) {
+    base.tint = extra.tint;
+    base.tintA = extra.tintA;
+  }
+  return base;
+}
+
+/* Combines the incoming and outgoing transitions of one clip. */
+function transitionState(clip, time, W, H) {
+  let st = { alpha: 1, dx: 0, dy: 0, scale: 1, rotate: 0, blur: 0, path: null, glitch: 0, tint: null, tintA: 0 };
+  const ti = clip.transIn;
+  if (ti && ti.type && ti.type !== 'none') {
+    const d = Math.max(0.08, ti.dur || 0.6);
+    if (time < clip.start + d) {
+      st = mergeStates(st, stateFor(TRANSITIONS[ti.type] || {}, (time - clip.start) / d, W, H, ti.ease));
+    }
+  }
+  const to = clip.transOut;
+  if (to && to.type && to.type !== 'none') {
+    const d = Math.max(0.08, to.dur || 0.6);
+    const t0 = clip.start + clip.dur - d;
+    if (time > t0) {
+      st = mergeStates(st, stateFor(TRANSITIONS[to.type] || {}, 1 - (time - t0) / d, W, H, to.ease));
+    }
+  }
+  return st;
+}
+
+/* Builds the clipping path a transition asked for. */
+function applyTransitionPath(tr, W, H) {
+  const p = tr.path;
+  if (!p) return false;
+  ctx.beginPath();
+  if (p.t === 'rect') {
+    ctx.rect(p.x, p.y, p.w, p.h);
+  } else if (p.t === 'circle') {
+    ctx.arc(W / 2, H / 2, Math.max(1, p.r), 0, Math.PI * 2);
+  } else if (p.t === 'diag') {
+    const cx = W / 2,
+      cy = H / 2;
+    const ang = p.flip ? Math.PI * 0.75 : Math.PI * 0.25;
+    const len = Math.hypot(W, H) * 1.6 * p.p;
+    const nx = Math.cos(ang),
+      ny = Math.sin(ang);
+    const px = -ny,
+      py = nx;
+    ctx.moveTo(cx + nx * len + px * len, cy + ny * len + py * len);
+    ctx.lineTo(cx + nx * len - px * len, cy + ny * len - py * len);
+    ctx.lineTo(cx - nx * len - px * len, cy - ny * len - py * len);
+    ctx.lineTo(cx - nx * len + px * len, cy - ny * len + py * len);
+    ctx.closePath();
+  } else if (p.t === 'poly') {
+    const n = p.sides;
+    const R = Math.max(1, p.r);
+    for (let i = 0; i < n * 2; i++) {
+      const rad = p.inner && i % 2 ? R * p.inner : R;
+      const ang = (Math.PI / n) * i + (p.rot || 0);
+      const x = W / 2 + Math.cos(ang) * rad;
+      const y = H / 2 + Math.sin(ang) * rad;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+  } else if (p.t === 'blinds') {
+    const n = p.n;
+    const step = (p.vertical ? H : W) / n;
+    for (let i = 0; i < n; i++) {
+      const a = i * step;
+      const len = step * p.p;
+      if (p.vertical) ctx.rect(0, a, W, len);
+      else ctx.rect(a, 0, len, H);
+    }
+  } else if (p.t === 'split') {
+    const half = (p.vertical ? H : W) / 2;
+    const len = half * p.p;
+    if (p.vertical) {
+      ctx.rect(0, H / 2 - len, W, len);
+      ctx.rect(0, H / 2, W, len);
+    } else {
+      ctx.rect(W / 2 - len, 0, len, H);
+      ctx.rect(W / 2, 0, len, H);
+    }
+  }
+  ctx.clip();
+  return true;
 }
 
 function drawVisual(clip, time) {
@@ -790,15 +971,7 @@ function drawVisual(clip, time) {
   const cover = base * clip.scale * tr.scale;
 
   ctx.save();
-  if (tr.circle) {
-    ctx.beginPath();
-    ctx.arc(W / 2, H / 2, (Math.max(W, H) * 0.75) * tr.circle, 0, Math.PI * 2);
-    ctx.clip();
-  } else if (tr.clipRect) {
-    ctx.beginPath();
-    ctx.rect(tr.clipRect[0], tr.clipRect[1], tr.clipRect[2], tr.clipRect[3]);
-    ctx.clip();
-  }
+  applyTransitionPath(tr, W, H);
   ctx.globalAlpha = clip.opacity * fadeAlpha(clip, time) * tr.alpha;
   ctx.globalCompositeOperation = clip.blend && clip.blend !== 'source-over' ? clip.blend : 'source-over';
   ctx.filter = tr.blur ? `blur(${tr.blur.toFixed(1)}px) ${filterStr(clip)}` : filterStr(clip);
@@ -817,6 +990,33 @@ function drawVisual(clip, time) {
     /* element not ready */
   }
   ctx.restore();
+
+  // glitch: two displaced, colour-shifted copies over the frame
+  if (tr.glitch > 0.02) {
+    for (const [ox, hue] of [[-14, 90], [14, -90]]) {
+      ctx.save();
+      ctx.globalAlpha = 0.45 * tr.glitch;
+      ctx.globalCompositeOperation = 'screen';
+      ctx.filter = 'hue-rotate(' + hue + 'deg) saturate(2)';
+      ctx.translate(W / 2 + clip.x * W + tr.dx + ox * tr.glitch, H / 2 + clip.y * H + tr.dy);
+      if (clip.rotate) ctx.rotate((clip.rotate * Math.PI) / 180);
+      try {
+        ctx.drawImage(el, sx, sy, cw, chh, (-cw * cover) / 2, (-chh * cover) / 2, cw * cover, chh * cover);
+      } catch (e) {}
+      ctx.restore();
+    }
+  }
+
+  // flash / glow: a full-frame tint that fades out with the transition
+  if (tr.tint && tr.tintA > 0.01) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = clamp(tr.tintA, 0, 1);
+    ctx.fillStyle = tr.tint;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
   ctx.globalCompositeOperation = 'source-over';
   ctx.filter = 'none';
 }
@@ -1769,6 +1969,7 @@ function panelHTML(tab, c) {
   if (tab === 'templates') return templatesPanel();
   if (tab === 'stickers') return stickersPanel();
   if (tab === 'canvas') return canvasPanel();
+  if (tab === 'transitions') return transitionsPanel();
   if (tab === 'backgrounds') return backgroundsPanel();
   if (tab === 'captions') return captionsPanel();
   if (tab === 'text') return textPanel(c);
@@ -2661,6 +2862,91 @@ function addRange() {
 
 /* ------------------------------------------------------------ canvas settings */
 
+/* ---------------------------------------------------------------- transitions */
+
+function transitionsPanel() {
+  const c = getClip(selectedId);
+  setTimeout(() => {
+    $$('[data-tr]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const cc = getClip(selectedId);
+        if (!cc) return toast('Select a clip on the timeline first');
+        const side = $('#trSide') ? $('#trSide').value : 'in';
+        const dur = +($('#trDur') ? $('#trDur').value : 0.6);
+        const ease = $('#trEase') ? $('#trEase').value : 'smooth';
+        const rec = { type: b.dataset.tr, dur, ease };
+        if (side === 'in') cc.transIn = rec;
+        else cc.transOut = rec;
+        pushHistory();
+        renderAll();
+        renderFrame(Math.max(cc.start + 0.05, t));
+        toast(TRANSITIONS[b.dataset.tr].n + ' · ' + side);
+      })
+    );
+    const side = $('#trSide');
+    if (side) side.addEventListener('change', renderPanel);
+    const dur = $('#trDur');
+    if (dur)
+      dur.addEventListener('input', () => {
+        const cc = getClip(selectedId);
+        if (!cc) return;
+        const d = +dur.value;
+        if (cc.transIn) cc.transIn.dur = d;
+        if (cc.transOut) cc.transOut.dur = d;
+        const lbl = $('#trDurLbl');
+        if (lbl) lbl.textContent = d.toFixed(1) + 's';
+        requestRender();
+      });
+    const ease = $('#trEase');
+    if (ease)
+      ease.addEventListener('change', () => {
+        const cc = getClip(selectedId);
+        if (!cc) return;
+        if (cc.transIn) cc.transIn.ease = ease.value;
+        if (cc.transOut) cc.transOut.ease = ease.value;
+        requestRender();
+        pushHistory();
+      });
+    const clr = $('#trClear');
+    if (clr)
+      clr.addEventListener('click', () => {
+        const cc = getClip(selectedId);
+        if (!cc) return;
+        cc.transIn = null;
+        cc.transOut = null;
+        pushHistory();
+        renderAll();
+      });
+  });
+
+  const side = $('#trSide') ? $('#trSide').value : 'in';
+  const cur = c ? (side === 'in' ? c.transIn : c.transOut) : null;
+  const curType = (cur && cur.type) || 'none';
+  const curDur = cur && cur.dur ? cur.dur : 0.6;
+  const curEase = (cur && cur.ease) || 'smooth';
+  return `<p class="hint">${Object.keys(TRANSITIONS).length - 1} transitions. Pick one, then tune how long it lasts and how it eases. Clip transitions need the clips to touch or overlap on the same track.</p>
+  <div class="row2">
+    <select id="trSide" class="sel">
+      <option value="in" ${side === 'in' ? 'selected' : ''}>In — at the start</option>
+      <option value="out" ${side === 'out' ? 'selected' : ''}>Out — at the end</option>
+    </select>
+  </div>
+  <label class="row"><span>Length</span><input id="trDur" type="range" min="0.1" max="3" step="0.1" value="${curDur}"><b id="trDurLbl">${(+curDur).toFixed(1)}s</b></label>
+  <select id="trEase" class="sel">
+    ${Object.keys(EASINGS).map((k) => `<option value="${k}" ${k === curEase ? 'selected' : ''}>${k}</option>`).join('')}
+  </select>
+  <div class="btnrow"><button class="btn" id="trClear">Remove transition</button></div>
+  ${TRANSITION_GROUPS.map(
+    ([g, ids]) => `<div class="lbl">${g}</div>
+    <div class="trgrid">${ids
+      .map(
+        (id) =>
+          `<button class="trbtn ${curType === id ? 'on' : ''}" data-tr="${id}" title="${TRANSITIONS[id].n}"><span class="trdot k-${TRANSITIONS[id].k}"></span>${TRANSITIONS[id].n}</button>`
+      )
+      .join('')}</div>`
+  ).join('')}`;
+}
+
 function canvasPanel() {
   const bg = state.bg || { mode: 'blur', color: '#000000', blur: 26, dim: 0.18 };
   setTimeout(() => {
@@ -2830,16 +3116,7 @@ Object.assign(LOOKS, {
   bleach: { n: 'Bleach', b: 1.1, c: 1.3, s: 0.6 },
 });
 
-Object.assign(TRANSITIONS, {
-  slideLeft: 'Slide left',
-  slideRight: 'Slide right',
-  spin: 'Spin in',
-  circle: 'Circle open',
-  zoomOut: 'Zoom out',
-  drop: 'Drop in',
-  fadeBlack: 'Fade from black',
-  split: 'Split open',
-});
+
 
 TITLE_PRESETS.push(
   { n: 'Gradient fill', t: { size: 84, color: '#ffd166', font: 'sans', bg: 'none', stroke: true, anim: 'scaleIn' }, y: -0.1 },
