@@ -105,13 +105,14 @@ publish its privacy policy on the consent screen.
 
 There is nothing to download. The site is the app.
 
-**Android / desktop Chrome** — tap **Install app** in the top bar; Chrome shows its
-own install prompt and the app lands on the home screen, opening full screen with
-no address bar.
+**Android** — tap **Install app** in the top bar and press **Download APK**. The
+file is served from this site at `download/VitarEdit.apk`, signed, and works
+offline. Chrome can also install the same app without any file, if the browser
+offers its own prompt.
 
-**iPhone / iPad** — open it in Safari, tap Share, then **Add to Home Screen**. iOS
-does not allow installing from any other browser, which is why the sheet spells
-that out.
+**iPhone / iPad** — open it in Safari, tap Share, then **Add to Home Screen**. Apple
+allows nothing from outside the App Store, so this is the only route on iOS; the
+sheet says so plainly rather than pretending there is a file.
 
 Because it is a PWA there is no store review, no download and **no updates**: the
 installed icon loads the live site, so a deploy is picked up on the next open. The

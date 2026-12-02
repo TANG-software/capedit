@@ -5350,7 +5350,6 @@ const PWA = {
   },
 
   sheet(force) {
-    if (this.installed) return toast('Already installed on this device');
     const p = this.platform();
     const which = force || (p.iOS ? 'ios' : 'android');
     const title = $('#installTitle');
@@ -5359,34 +5358,47 @@ const PWA = {
     if (!body) return;
     if (title) title.textContent = 'Install Vitar Edit';
 
-    const steps = {
-      android: `<ol class="steps">
-        <li>Open this page in <b>Chrome</b> (or Edge) on the phone.</li>
-        <li>Tap the browser menu <b>⋮</b> → <b>Install app</b> — or the install icon in the address bar.</li>
-        <li>Confirm. It opens full screen and works offline.</li>
-      </ol>`,
-      ios: `<ol class="steps">
+    const android = `<ol class="steps">
+        <li>Tap <b>Download APK</b> below. It is 2.7 MB.</li>
+        <li>Open the downloaded file. Android will ask to allow installs from your browser — tap <b>Settings</b> and allow it once.</li>
+        <li>Tap <b>Install</b>. The app appears in your launcher as Vitar Edit.</li>
+      </ol>
+      <p class="hint">The APK is signed and works offline. Because it is not from the Play Store, Android shows the "unknown apps" warning — that is normal for any app installed from a website.</p>`;
+
+    const ios = `<ol class="steps">
         <li>Open this page in <b>Safari</b> — iOS only installs from Safari, not Chrome.</li>
         <li>Tap <b>Share</b> — the square with the arrow, at the bottom of the screen.</li>
         <li>Scroll and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-      </ol>`,
-    };
+      </ol>
+      <p class="hint">Apple does not allow apps from outside the App Store, so on iPhone this installs as a home-screen app rather than a file. It opens full screen and works offline, same as the Android app.</p>`;
 
-    body.innerHTML = `<div class="chips" style="margin-bottom:10px">
+    body.innerHTML =
+      `<div class="chips" style="margin-bottom:10px">
         <button class="chip ${which === 'android' ? 'on' : ''}" data-inst="android">Android</button>
         <button class="chip ${which === 'ios' ? 'on' : ''}" data-inst="ios">iPhone / iPad</button>
-      </div>` + steps[which] +
-      (which === 'android' && this.prompt
-        ? `<p class="hint">This browser can install it right now.</p>`
-        : `<p class="hint">No store, no download, no updates — the installed app is the live site.</p>`);
+      </div>` +
+      (which === 'android' ? android : ios) +
+      (which === 'android'
+        ? `<a class="btn primary dlapk" href="download/VitarEdit.apk" download="VitarEdit.apk">Download APK · 2.7 MB</a>
+           <button class="btn wide" id="installGo">${this.prompt ? 'Or install from Chrome, no file' : 'Other ways to install'}</button>`
+        : `<button class="btn primary wide" id="installGo">Show me how</button>`);
 
     $$('[data-inst]').forEach((b2) => b2.addEventListener('click', () => this.sheet(b2.dataset.inst)));
-    if (go) go.style.display = which === 'android' && this.prompt ? '' : 'none';
+    const g2 = $('#installGo');
+    if (g2) g2.addEventListener('click', () => this.go());
     $('#installWrap').classList.add('show');
   },
 
   async go() {
-    if (!this.prompt) return this.sheet();
+    const p = this.platform();
+    if (p.iOS) {
+      toast('Safari → Share → Add to Home Screen');
+      return;
+    }
+    if (!this.prompt) {
+      toast('Chrome menu ⋮ → Install app — or use the APK above');
+      return;
+    }
     try {
       this.prompt.prompt();
       const choice = await this.prompt.userChoice;

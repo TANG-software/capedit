@@ -200,6 +200,8 @@ input[type=color]{width:38px;height:32px;background:var(--panel3);border:1px sol
 .suggesticon{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-size:16px;margin-bottom:10px}
 .suggestrow{display:flex;gap:8px}
 .suggestrow .btn{flex:1;justify-content:center}
+.dlapk{display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:10px;height:40px;font-weight:700}
+.btn.wide{width:100%;justify-content:center;margin-top:8px}
 .suggestx{position:absolute;top:10px;right:12px;font-size:18px;line-height:1;color:var(--muted);padding:4px}
 .suggestx:hover{color:var(--txt)}
 .suggesttimer{display:block;text-align:center;font-size:10.5px;color:var(--muted);margin-top:8px}
