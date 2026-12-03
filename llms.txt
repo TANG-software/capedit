@@ -1,0 +1,35 @@
+# Vitar Edit
+
+> A free video editor that runs entirely in the browser. No account, no upload, no
+> watermark. Installable as a PWA or an Android APK, and it works offline.
+
+Vitar Edit is a browser-based video editor built by a 14-year-old developer in India.
+All editing and export happen on the visitor's device; footage is never uploaded to a
+server. Projects are stored in the browser's IndexedDB, or in the user's own Google
+Drive if they choose to connect it.
+
+## Key pages
+
+- [Editor](https://tang-software.github.io/capedit/): the application itself
+- [About](https://tang-software.github.io/capedit/about.html): who built it and why
+- [Privacy](https://tang-software.github.io/capedit/privacy.html): what is and is not collected
+- [Terms](https://tang-software.github.io/capedit/terms.html): licence and limits
+
+## What it does
+
+- Multi-track timeline with filmstrips and waveforms
+- Word-level auto captions, generated on device, fully editable
+- 40 transitions, each with per-clip in/out, length and easing
+- Picture-in-picture overlays, crop, freeze frame, detach audio, ripple delete
+- Noise removal: an on-device model and a server-side option
+- Export up to 1080p with no watermark
+
+## Install
+
+- Android: APK at https://github.com/TANG-software/capedit/releases/latest
+- iPhone/iPad: open in Safari, Share, Add to Home Screen
+- Desktop: install from Chrome's address bar
+
+## Source
+
+https://github.com/TANG-software/capedit
