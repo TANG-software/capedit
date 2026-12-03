@@ -2290,14 +2290,8 @@ function textPanel(c) {
   }
   const txt = c.text;
   setTimeout(() => {
-    const ta = $('#txtStr');
-    if (!ta) return;
-    ta.addEventListener('input', () => {
-      txt.str = ta.value;
-      renderTimeline();
-      renderFrame(t);
-    });
-    ta.addEventListener('change', () => pushHistory());
+    // handled by the delegated listener wired at boot — a listener attached
+    // here dies as soon as the panel re-renders and the textarea is replaced
     $$('[data-tf]').forEach((b) =>
       b.addEventListener('click', () => {
         txt.font = b.dataset.tf;
@@ -6428,6 +6422,23 @@ function boot() {
   AI.load();
   LAYOUT.load();
   wireCropOverlay();
+
+  // text editing survives panel re-renders
+  document.addEventListener('input', (e) => {
+    if (!e.target || e.target.id !== 'txtStr') return;
+    const c = getClip(selectedId);
+    if (!c || !c.text) return;
+    c.text.str = e.target.value;
+    renderTimeline();
+    renderFrame(t);
+  });
+  document.addEventListener('change', (e) => {
+    if (!e.target || e.target.id !== 'txtStr') return;
+    const c = getClip(selectedId);
+    if (!c || !c.text) return;
+    c.text.str = e.target.value;
+    pushHistory();
+  });
   loadWatermark();
   PWA.init();
   REF.paint();
