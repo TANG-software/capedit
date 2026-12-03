@@ -1363,6 +1363,36 @@ function roundRect(x, y, w, h, r) {
   ctx.closePath();
 }
 
+/* ------------------------------------------------------------- watermark
+   The VE mark, background removed, drawn over every exported frame. */
+const WM = { img: null, ready: false };
+
+function loadWatermark() {
+  if (WM.img) return;
+  WM.img = new Image();
+  WM.img.onload = () => {
+    WM.ready = true;
+  };
+  WM.img.src = 'icons/watermark.png?v=1';
+}
+
+function drawWatermark(W, H) {
+  if (!WM.ready || !WM.img) return;
+  const w = W * 0.17;
+  const h = (w * WM.img.naturalHeight) / WM.img.naturalWidth;
+  const pad = W * 0.035;
+  const x = W - w - pad;
+  const y = H - h - pad;
+  ctx.save();
+  ctx.globalAlpha = 0.82;
+  ctx.shadowColor = 'rgba(0,0,0,.45)';
+  ctx.shadowBlur = Math.max(4, W * 0.008);
+  try {
+    ctx.drawImage(WM.img, x, y, w, h);
+  } catch (e) {}
+  ctx.restore();
+}
+
 function renderFrame(time) {
   const W = canvas.width,
     H = canvas.height;
@@ -1392,6 +1422,8 @@ function renderFrame(time) {
     ctx.textAlign = 'center';
     ctx.fillText('Add media to start editing', W / 2, H / 2);
   }
+  // last, so nothing can paint over it
+  if (exportMode && EXPORT.watermark) drawWatermark(W, H);
 }
 
 /* -------------------------------------------------------------- transport */
@@ -4339,7 +4371,7 @@ async function autoCaption(lang) {
 
 /* ----------------------------------------------------------------- export */
 
-const EXPORT = { short: 1080, fmt: 'auto', mbps: 9 };
+const EXPORT = { short: 1080, fmt: 'auto', mbps: 9, watermark: true };
 
 function pickMime(pref) {
   if (pref === 'webm') {
@@ -4395,6 +4427,58 @@ async function download(blob, name) {
     URL.revokeObjectURL(a.href);
     a.remove();
   }, 10000);
+}
+
+/* A one-second confirmation, used after the export options are accepted. */
+function confirmFlash(text, kind) {
+  const el = $('#confirmFlash');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'confirmflash show ' + (kind || 'ok');
+  clearTimeout(confirmFlash._t);
+  confirmFlash._t = setTimeout(() => el.classList.remove('show'), 1500);
+}
+
+/* After an export: keep the file, or hand it to the system share sheet, which
+   is how it reaches Drive, Instagram, YouTube, WhatsApp — whatever the device
+   offers. Nothing is uploaded by us. */
+function showExportResult(blob, filename, ext) {
+  const w = $('#shareWrap');
+  if (!w) {
+    download(blob, filename);
+    return;
+  }
+  const mb = (blob.size / 1048576).toFixed(1);
+  $('#shareBody').innerHTML =
+    `<p class="refbig"><b>${filename}</b></p>
+     <p class="hint">${mb} MB · ${ext.toUpperCase()}${EXPORT.watermark ? ' · with the VE watermark' : ' · no watermark'}</p>
+     <p class="hint">Share sends the file to Drive, Instagram, YouTube, WhatsApp or wherever your phone offers. Nothing is uploaded by us.</p>`;
+  w.classList.add('show');
+
+  const sh = $('#shareGo');
+  sh.onclick = async () => {
+    const file = new File([blob], filename, { type: blob.type || 'video/' + ext });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: state.name || 'Vitar Edit' });
+        w.classList.remove('show');
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        toast('Sharing is not available here — use Download');
+      }
+    } else if (navigator.share) {
+      try {
+        await navigator.share({ title: state.name || 'Vitar Edit', text: 'Made with Vitar Edit' });
+      } catch (e) {}
+    } else {
+      toast('This browser cannot share files — use Download');
+    }
+  };
+  $('#shareSave').onclick = () => {
+    download(blob, filename);
+    toast('Saved to your downloads');
+  };
+  $('#shareClose').onclick = () => w.classList.remove('show');
 }
 
 async function exportVideo() {
@@ -4464,9 +4548,9 @@ async function exportVideo() {
   $('#exportPct').style.width = '100%';
   $('#exportNote').textContent = `Done — ${(blob.size / 1048576).toFixed(1)} MB .${ext}`;
   const name = (state.name || 'capedit').replace(/[^\w\-]+/g, '-').toLowerCase();
-  download(blob, `${name}.${ext}`);
-  setTimeout(() => $('#exportWrap').classList.remove('show'), 1400);
+  setTimeout(() => $('#exportWrap').classList.remove('show'), 600);
   renderAll();
+  showExportResult(blob, `${name}.${ext}`, ext);
 }
 
 /* ---------------------------------------------------------- project files */
@@ -4543,8 +4627,14 @@ function wire() {
       EXPORT.short = +($('#optRes') ? $('#optRes').value : 1080);
       EXPORT.fmt = $('#optFmt') ? $('#optFmt').value : 'auto';
       EXPORT.mbps = +($('#optQ') ? $('#optQ').value : 9);
+      EXPORT.watermark = $('#optWM') ? $('#optWM').checked : true;
       $('#optsWrap').classList.remove('show');
-      exportVideo();
+      // a short confirmation of the choice, then straight into the export
+      confirmFlash(
+        EXPORT.watermark ? 'VE watermark will be added' : 'Exporting without a watermark',
+        EXPORT.watermark ? 'ok' : 'off'
+      );
+      setTimeout(() => exportVideo(), 900);
     });
   const oc = $('#optCancel');
   if (oc) oc.addEventListener('click', () => $('#optsWrap').classList.remove('show'));
@@ -5878,6 +5968,7 @@ function hideAdOverlays() {
 function boot() {
   AI.load();
   LAYOUT.load();
+  loadWatermark();
   PWA.init();
   REF.paint();
   REF.creditReferrer();

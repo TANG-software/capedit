@@ -153,6 +153,19 @@ while it loaded from `127.0.0.1`. If the live site cannot be reached within 9 se
 or the main frame fails, it falls back to the bundled copy in `assets/www`, which still
 works offline with no ads.
 
+## Export, watermark and sharing
+
+Export opens a dialog: resolution, format, quality, and **Add the VE watermark** —
+on by default, with an OK button. Accepting shows a one-line confirmation of the
+choice (on or off) before recording starts. The watermark is the VE mark with its
+background removed, drawn bottom-right at 17% of the frame width, and it is drawn
+once at the end of the frame so nothing paints over it.
+
+When the export finishes you get **Download** or **Share…**. Share hands the file to
+the system share sheet, which is how it reaches Drive, Instagram, YouTube or
+WhatsApp on the device — nothing is uploaded by the app itself, and there is no
+Drive upload in the export path.
+
 ## Install it as an app
 
 There is nothing to download. The site is the app.

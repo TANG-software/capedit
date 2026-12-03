@@ -228,6 +228,20 @@
   </div>
 </div>
 
+<div id="shareWrap">
+  <div class="expcard">
+    <h3>Your video is ready</h3>
+    <div id="shareBody"></div>
+    <div class="btnrow" style="justify-content:center;margin-top:12px">
+      <button class="btn" id="shareClose">Close</button>
+      <button class="btn" id="shareSave">Download</button>
+      <button class="btn primary" id="shareGo">Share…</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirmFlash"></div>
+
 <div id="refWrap">
   <div class="expcard">
     <h3>Remove ads — invite two friends</h3>
@@ -273,9 +287,12 @@
         <option value="9" selected>High</option>
         <option value="14">Maximum</option>
       </select></label>
+    <label class="row swrow"><span>Add the VE watermark</span>
+      <input type="checkbox" id="optWM" class="sw" checked></label>
+    <p class="hint">On by default. Turn it off for a clean export.</p>
     <div class="btnrow" style="justify-content:center;margin-top:6px">
       <button class="btn" id="optCancel">Cancel</button>
-      <button class="btn primary" id="optGo">Start export</button>
+      <button class="btn primary" id="optGo">OK</button>
     </div>
   </div>
 </div>
