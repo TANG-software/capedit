@@ -12,6 +12,9 @@
  */
 
 import http from 'node:http';
+
+/* invite counts — memory only, so they reset when the instance restarts */
+const INVITES = new Map();
 import { readFile, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
@@ -87,6 +90,26 @@ export function createApp() {
     const pathname = decodeURIComponent(url.pathname);
 
     /* ---------------------------------------------------------- API routes */
+    if (pathname === '/api/invite/redeem' && req.method === 'POST') {
+      let body = '';
+      req.on('data', (c) => { body += c; if (body.length > 2000) req.destroy(); });
+      req.on('end', () => {
+        let code = '';
+        try { code = String(JSON.parse(body).code || '').toUpperCase().slice(0, 12); } catch (e) {}
+        if (!code) { res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); return res.end('{"error":"code required"}'); }
+        INVITES.set(code, (INVITES.get(code) || 0) + 1);
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ ok: true, count: INVITES.get(code) }));
+      });
+      return;
+    }
+
+    if (pathname === '/api/invite/status') {
+      const code = (url.searchParams.get('code') || '').toUpperCase().slice(0, 12);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      return res.end(JSON.stringify({ count: INVITES.get(code) || 0 }));
+    }
+
     if (pathname === '/api/transcribe') {
       if (req.method === 'GET' || req.method === 'HEAD') {
         return handleTranscribe(new Request('http://local/api/transcribe', { method: req.method }), process.env)

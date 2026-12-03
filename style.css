@@ -191,9 +191,18 @@ input[type=color]{width:38px;height:32px;background:var(--panel3);border:1px sol
 .mid{font-size:9.5px;color:var(--muted)}
 
 /* ------------------------------------------------------- install + suggestion */
-#suggestWrap,#installWrap{position:fixed;inset:0;background:rgba(6,7,10,.62);backdrop-filter:blur(3px);z-index:60;display:none;align-items:flex-end;justify-content:center;padding:20px}
+.tb.light{background:linear-gradient(135deg,#d9f7e6,#bfe9ff);color:#12303f;font-weight:800;border:1px solid #ffffff55}
+.tb.light:hover{filter:brightness(1.06)}
+.tb.light.on{background:linear-gradient(135deg,#c8f7d4,#e8ffe9);color:#0f3320}
+.refbig{font-size:15px;margin:4px 0 8px}
+.refprog{margin:10px 0;font-size:12.5px;color:var(--dim)}
+.refprog b{color:var(--txt);font-size:15px}
+.reflink{display:flex;gap:6px;margin:10px 0}
+.reflink input{flex:1 1 auto;min-width:0;background:var(--panel3);border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:8px 10px;font-size:12px}
+
+#suggestWrap,#installWrap,#refWrap{position:fixed;inset:0;background:rgba(6,7,10,.62);z-index:60;display:none;align-items:flex-end;justify-content:center;padding:20px}
 #installWrap{align-items:center}
-#suggestWrap.show,#installWrap.show{display:flex}
+#suggestWrap.show,#installWrap.show,#refWrap.show{display:flex}
 .suggest{position:relative;width:min(420px,100%);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 18px 14px;box-shadow:0 20px 60px rgba(0,0,0,.5);animation:slideUp .25s ease}
 @keyframes slideUp{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
 .suggest b{display:block;font-size:15px;margin-bottom:4px}
@@ -310,7 +319,8 @@ body.hasadstrip #home{padding-bottom:52px}
 
 /* ---------------------------------------------------------------- responsive */
 @media (max-width:980px){
-  .app{grid-template-rows:52px minmax(0,1fr) auto 190px;grid-template-areas:"top" "main" "sheet" "tl"}
+  body{overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+  .app{height:auto;min-height:100%;grid-template-rows:52px minmax(240px,46vh) auto 200px;grid-template-areas:"top" "main" "sheet" "tl"}
   .main{grid-template-columns:minmax(0,1fr);padding:8px}
   .side{display:none}
   .splitter,.tlhandle,.collapse{display:none}
@@ -327,6 +337,14 @@ body.hasadstrip #home{padding-bottom:52px}
   .projname{display:none}
   .transport{gap:10px}
 }
+
+/* ------------------------------------------------------------- scrolling */
+#home,.panelbody,#tlScroll,.mobiletools,.mobiletools .panelbody,.projgrid,.filegrid{
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;
+}
+#home{scroll-behavior:smooth}
+.panelbody{overscroll-behavior-y:contain}
 
 /* dark polish */
 ::-webkit-scrollbar{width:10px;height:10px}

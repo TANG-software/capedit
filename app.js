@@ -5250,6 +5250,164 @@ async function toggleDrive() {
   }
 }
 
+/* ================================================================== invites
+   Two friends open your link and ads are off for fourteen days. Counting needs
+   the app to run on its own server (server.mjs on Render), because a browser
+   cannot count visits from other people's browsers. On the static GitHub Pages
+   copy the link still works, it just cannot be tallied there. */
+
+const REF = {
+  key: 'vitar.ref.code',
+  until: 'vitar.adfree.until',
+  credited: 'vitar.ref.credited',
+  api: '',
+
+  code() {
+    let c = null;
+    try {
+      c = localStorage.getItem(this.key);
+    } catch (e) {}
+    if (!c) {
+      c = Math.random().toString(36).slice(2, 8).toUpperCase();
+      try {
+        localStorage.setItem(this.key, c);
+      } catch (e) {}
+    }
+    return c;
+  },
+
+  link() {
+    const base = location.origin + location.pathname;
+    return base + '?ref=' + this.code();
+  },
+
+  /* called on boot: if we arrived from someone else's link, credit them once */
+  async creditReferrer() {
+    const p = new URLSearchParams(location.search);
+    const from = (p.get('ref') || '').toUpperCase();
+    if (!from || from === this.code()) return;
+    try {
+      if (localStorage.getItem(this.credited) === from) return;
+      localStorage.setItem(this.credited, from);
+    } catch (e) {}
+    try {
+      await fetch('api/invite/redeem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: from }),
+      });
+    } catch (e) {}
+  },
+
+  async count() {
+    try {
+      const r = await fetch('api/invite/status?code=' + encodeURIComponent(this.code()));
+      if (!r.ok) return null;
+      const j = await r.json();
+      return typeof j.count === 'number' ? j.count : null;
+    } catch (e) {
+      return null;
+    }
+  },
+
+  adFreeUntil() {
+    try {
+      return +localStorage.getItem(this.until) || 0;
+    } catch (e) {
+      return 0;
+    }
+  },
+
+  adFree() {
+    return this.adFreeUntil() > Date.now();
+  },
+
+  grant() {
+    const until = Date.now() + 14 * 24 * 60 * 60 * 1000;
+    try {
+      localStorage.setItem(this.until, String(until));
+    } catch (e) {}
+    return until;
+  },
+
+  async refresh() {
+    const n = await this.count();
+    if (n != null && n >= 2 && !this.adFree()) {
+      this.grant();
+      // pull the units that are already in the page
+      document.querySelectorAll('script[data-vitar-ad]').forEach((s) => s.remove());
+      for (const sel of ['#adNativeRow', '#adBannerRow', '#adStrip']) {
+        const el = $(sel);
+        if (el) el.hidden = true;
+      }
+      document.body.classList.remove('hasadstrip');
+      toast('Ads are off for 14 days — thanks for sharing');
+    }
+    this.paint();
+    return n;
+  },
+
+  paint() {
+    const b = $('#btnInvite');
+    if (b) {
+      if (this.adFree()) {
+        const days = Math.max(1, Math.ceil((this.adFreeUntil() - Date.now()) / 86400000));
+        b.textContent = 'Ad-free · ' + days + 'd';
+        b.classList.add('on');
+      } else {
+        b.textContent = 'Invite 2 friends · 14 days ad-free';
+        b.classList.remove('on');
+      }
+    }
+  },
+
+  async sheet() {
+    const w = $('#refWrap');
+    if (!w) return;
+    const until = this.adFreeUntil();
+    const free = until > Date.now();
+    const n = await this.count();
+    const body = $('#refBody');
+    const days = free ? Math.max(1, Math.ceil((until - Date.now()) / 86400000)) : 0;
+    const progress = n == null ? '' : `<div class="refprog"><b>${Math.min(n, 2)} / 2</b> friends joined</div>`;
+    body.innerHTML = free
+      ? `<p class="refbig">Ads are off for <b>${days} day${days === 1 ? '' : 's'}</b>.</p>
+         <p class="hint">Thanks for spreading the word. It comes back on its own when the time is up.</p>`
+      : `<p>Share your link. When two friends open it, ads disappear for fourteen days.</p>
+         ${progress}
+         <div class="reflink"><input id="refLink" readonly value="${this.link()}"><button class="btn primary" id="refCopy">Copy</button></div>
+         <div class="btnrow"><button class="btn" id="refShare">Share…</button></div>
+         <p class="hint">${n == null ? 'Counting needs the app to run on its own server — the shared link still works, it just cannot be tallied on the static copy.' : 'Your friends do not need to sign up. Opening the link is enough.'}</p>`;
+    $('#refWrap').classList.add('show');
+    const cp = $('#refCopy');
+    if (cp)
+      cp.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(this.link());
+          cp.textContent = 'Copied';
+          setTimeout(() => (cp.textContent = 'Copy'), 1500);
+        } catch (e) {
+          const el = $('#refLink');
+          if (el) {
+            el.select();
+            document.execCommand('copy');
+          }
+        }
+      });
+    const sh = $('#refShare');
+    if (sh)
+      sh.addEventListener('click', async () => {
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: 'Vitar Edit', text: 'Free video editor in your browser — no watermark.', url: this.link() });
+          } catch (e) {}
+        } else {
+          toast('Copy the link above');
+        }
+      });
+  },
+};
+
 /* ================================================================== install
    One app, installed from the browser: Android and desktop get the native
    prompt, iOS gets the two-tap Share → Add to Home Screen route. Nothing to
@@ -5494,7 +5652,9 @@ function adScript(key, src, zone, parent) {
 
 function adCfg() {
   const c = (window.VITAR_CONFIG && window.VITAR_CONFIG.ads) || {};
-  return c.enabled ? c : null;
+  if (!c.enabled) return null;
+  if (typeof REF !== 'undefined' && REF.adFree()) return null;   // invite reward
+  return c;
 }
 
 /* The sticky strip. Ours, so it is always in the same place and always labelled. */
@@ -5709,6 +5869,14 @@ function boot() {
   AI.load();
   LAYOUT.load();
   PWA.init();
+  REF.paint();
+  REF.creditReferrer();
+  REF.refresh().then(() => {
+    const b = $('#btnInvite');
+    if (b) b.addEventListener('click', () => REF.sheet());
+  });
+  const rw = $('#refClose');
+  if (rw) rw.addEventListener('click', () => $('#refWrap').classList.remove('show'));
   setTimeout(initAds, 2500);
   if (isMobileLayout()) hostPanel();
   resizeCanvas();
