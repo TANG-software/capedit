@@ -20,7 +20,7 @@ biggest difference to how capable the editor feels.
 - **Test before returning.** Include a self-test that can run in headless Chromium.
 - **Performance budget:** preview must stay above 30 fps on a mid-range Android phone.
 
-## 1. WebCodecs export — highest impact
+## 1. WebCodecs export — highest impact  ✅ built (features/export-webcodecs.js, 31/31)
 
 **Problem.** Export records the canvas with `MediaRecorder` in real time. A 3-minute
 project takes 3 minutes and drops frames when the device is slow.
@@ -37,7 +37,7 @@ project takes 3 minutes and drops frames when the device is slow.
 **Done when:** a 60-second 1080p project exports in under 20 seconds on desktop, the
 output plays in VLC and in a phone gallery, and audio stays in sync.
 
-## 2. Keyframes — the line between trimmer and editor
+## 2. Keyframes — the line between trimmer and editor  ✅ shipped
 
 **Problem.** Nothing can animate. Every property is a constant.
 
@@ -54,7 +54,7 @@ output plays in VLC and in a phone gallery, and audio stays in sync.
 **Done when:** you can animate a sticker across the frame, save, reload, and it plays
 back identically and exports identically.
 
-## 3. Chroma key and masks
+## 3. Chroma key and masks  ✅ built (features/chroma.js, 52/52)
 
 **Build.** `features/chroma.js`
 
@@ -65,7 +65,7 @@ back identically and exports identically.
 
 **Done when:** a green-screen clip keys cleanly over another clip and exports correctly.
 
-## 4. Audio engine
+## 4. Audio engine  ✅ built (features/audio-mixer.js, 6/6)
 
 **Build.** `features/audio-mixer.js`
 
