@@ -104,6 +104,7 @@
       <div class="tabs">
         <button class="collapse" id="collapseL" title="Hide this panel">‹</button>
         <button class="tab on" data-tab="media">Media</button>
+        <button class="tab" data-tab="crop">Crop</button>
         <button class="tab" data-tab="templates">Templates</button>
         <button class="tab" data-tab="stickers">Stickers</button>
         <button class="tab" data-tab="backgrounds">Backdrops</button>
@@ -115,6 +116,11 @@
     <div class="splitter" id="splitL" title="Drag to resize"></div>
 
     <section class="center">
+      <div id="cropBox" hidden>
+        <div class="grid"></div>
+        <div class="ch" data-c="tl"></div><div class="ch" data-c="tr"></div>
+        <div class="ch" data-c="bl"></div><div class="ch" data-c="br"></div>
+      </div>
       <div class="stagewrap" id="stageWrap">
         <canvas id="stage" width="540" height="960"></canvas>
         <div class="badge" id="aspectBadge">9:16</div>
@@ -174,7 +180,8 @@
   <section class="mobiletools">
     <div class="tabs scroll" id="mobileTabs">
       <button class="tab on" data-tab="media">Media</button>
-      <button class="tab" data-tab="templates">Templates</button>
+      <button class="tab" data-tab="crop">Crop</button>
+        <button class="tab" data-tab="templates">Templates</button>
       <button class="tab" data-tab="stickers">Stickers</button>
       <button class="tab" data-tab="backgrounds">Backdrops</button>
       <button class="tab" data-tab="captions">Captions</button>

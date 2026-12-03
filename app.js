@@ -2135,7 +2135,7 @@ function splitAtPlayhead() {
 
 const TABS = ['media', 'text', 'captions', 'filters', 'adjust', 'speed', 'audio'];
 
-const LEFT_TABS = ['media', 'templates', 'stickers', 'backgrounds', 'captions'];
+const LEFT_TABS = ['media', 'crop', 'templates', 'stickers', 'backgrounds', 'captions'];
 let leftTab = 'media';
 let rightTab = 'text';
 
@@ -2163,6 +2163,8 @@ function setTab(id) {
 function panelHTML(tab, c) {
   if (tab === 'media') return mediaPanel();
   if (tab === 'templates') return templatesPanel();
+  if (tab === 'crop') return cropPanel();
+  hideCropOverlay();
   if (tab === 'stickers') return stickersPanel();
   if (tab === 'canvas') return canvasPanel();
   if (tab === 'transitions') return transitionsPanel();
@@ -3239,6 +3241,199 @@ function canvasPanel() {
   <p class="hint">Fit keeps the whole picture visible; fill crops the edges to cover the canvas.</p>`
       : ''
   }`;
+}
+
+/* -------------------------------------------------------------- crop tool
+   Crop the way people actually crop: pick a ratio, drag the corners. The
+   fractions stored on the clip are the same ones the renderer already reads. */
+
+const CROP_RATIOS = [
+  ['free', 'Free'],
+  ['1:1', '1:1'],
+  ['4:5', '4:5'],
+  ['9:16', '9:16'],
+  ['16:9', '16:9'],
+  ['4:3', '4:3'],
+  ['3:4', '3:4'],
+  ['21:9', '21:9'],
+];
+
+function ratioValue(id) {
+  if (id === 'free') return 0;
+  const [w, h] = id.split(':').map(Number);
+  return w / h;
+}
+
+/* Trim the source so what is left has the wanted shape. */
+function cropToRatio(clip, r) {
+  const m = media[clip.mediaId];
+  if (!m) return;
+  const sw = m.w || 1080;
+  const sh = m.h || 1920;
+  const srcRatio = sw / sh;
+  if (srcRatio > r) {
+    const keep = r / srcRatio;
+    const side = (1 - keep) / 2;
+    clip.crop = { l: side, r: side, t: 0, b: 0 };
+  } else {
+    const keep = srcRatio / r;
+    const side = (1 - keep) / 2;
+    clip.crop = { l: 0, r: 0, t: side, b: side };
+  }
+  clip.cropRatio = r;
+}
+
+function cropPanel() {
+  const c = getClip(selectedId);
+  if (!c || (c.kind !== 'video' && c.kind !== 'image')) {
+    return `<p class="hint">Select a video or image on the timeline, then pick a shape and drag the corners on the preview.</p>`;
+  }
+  const cr = c.crop || { l: 0, r: 0, t: 0, b: 0 };
+  const m = media[c.mediaId] || {};
+  const outW = Math.round((m.w || 1080) * (1 - cr.l - cr.r));
+  const outH = Math.round((m.h || 1920) * (1 - cr.t - cr.b));
+
+  setTimeout(() => {
+    $$('[data-crratio]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const cc = getClip(selectedId);
+        if (!cc) return;
+        const r = ratioValue(b.dataset.crratio);
+        if (r) cropToRatio(cc, r);
+        else cc.crop = { l: 0, r: 0, t: 0, b: 0 };
+        pushHistory();
+        renderAll();
+        showCropOverlay(cc);
+      })
+    );
+    ['#crL', '#crR', '#crT', '#crB'].forEach((sel) => {
+      const el = $(sel);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        const cc = getClip(selectedId);
+        if (!cc) return;
+        cc.crop = {
+          l: +($('#crL') || { value: 0 }).value,
+          r: +($('#crR') || { value: 0 }).value,
+          t: +($('#crT') || { value: 0 }).value,
+          b: +($('#crB') || { value: 0 }).value,
+        };
+        renderFrame(t);
+        showCropOverlay(cc);
+      });
+      el.addEventListener('change', () => pushHistory());
+    });
+    const rs = $('#crReset');
+    if (rs)
+      rs.addEventListener('click', () => {
+        const cc = getClip(selectedId);
+        if (!cc) return;
+        cc.crop = { l: 0, r: 0, t: 0, b: 0 };
+        pushHistory();
+        renderAll();
+        showCropOverlay(cc);
+      });
+    showCropOverlay(c);
+  }, 0);
+
+  const pct = (v) => Math.round((v || 0) * 100);
+  return `<p class="hint">Pick a shape, then drag the corners of the box on the preview. The result is ${outW}×${outH}.</p>
+  <div class="chips">
+    ${CROP_RATIOS.map(([id, label]) => `<button class="chip ${(c.cropRatio || 0) === ratioValue(id) ? 'on' : ''}" data-crratio="${id}">${label}</button>`).join('')}
+  </div>
+  <label class="row"><span>Left</span><input id="crL" type="range" min="0" max="0.45" step="0.005" value="${cr.l || 0}"><b>${pct(cr.l)}%</b></label>
+  <label class="row"><span>Right</span><input id="crR" type="range" min="0" max="0.45" step="0.005" value="${cr.r || 0}"><b>${pct(cr.r)}%</b></label>
+  <label class="row"><span>Top</span><input id="crT" type="range" min="0" max="0.45" step="0.005" value="${cr.t || 0}"><b>${pct(cr.t)}%</b></label>
+  <label class="row"><span>Bottom</span><input id="crB" type="range" min="0" max="0.45" step="0.005" value="${cr.b || 0}"><b>${pct(cr.b)}%</b></label>
+  <div class="btnrow"><button class="btn" id="crReset">Reset crop</button></div>`;
+}
+
+/* ---- the draggable box on the preview ---- */
+let cropDrag = null;
+
+function showCropOverlay(clip) {
+  const box = $('#cropBox');
+  const wrap = $('#stageWrap');
+  if (!box || !wrap) return;
+  if (!clip || (clip.kind !== 'video' && clip.kind !== 'image')) {
+    box.hidden = true;
+    return;
+  }
+  const cv = $('#stage');
+  const cr = clip.crop || { l: 0, r: 0, t: 0, b: 0 };
+  const cw = cv.clientWidth,
+    chh = cv.clientHeight;
+  const ox = cv.offsetLeft,
+    oy = cv.offsetTop;
+  const left = ox + cw * (cr.l || 0);
+  const top = oy + chh * (cr.t || 0);
+  const w = Math.max(24, cw * (1 - (cr.l || 0) - (cr.r || 0)));
+  const h = Math.max(24, chh * (1 - (cr.t || 0) - (cr.b || 0)));
+  box.hidden = false;
+  box.style.left = left + 'px';
+  box.style.top = top + 'px';
+  box.style.width = w + 'px';
+  box.style.height = h + 'px';
+  box.dataset.clip = clip.id;
+}
+
+function hideCropOverlay() {
+  const box = $('#cropBox');
+  if (box) box.hidden = true;
+}
+
+function wireCropOverlay() {
+  const box = $('#cropBox');
+  const wrap = $('#stageWrap');
+  if (!box || !wrap) return;
+  box.querySelectorAll('.ch').forEach((h) => {
+    h.addEventListener('pointerdown', (e) => {
+      const c = getClip(selectedId);
+      if (!c) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const cv = $('#stage');
+      const rect = cv.getBoundingClientRect();
+      cropDrag = {
+        corner: h.dataset.c,
+        startX: e.clientX,
+        startY: e.clientY,
+        crop: Object.assign({}, c.crop || { l: 0, r: 0, t: 0, b: 0 }),
+        rect,
+        clip: c,
+      };
+      document.body.classList.add('cropping');
+      window.addEventListener('pointermove', onCropMove);
+      window.addEventListener('pointerup', endCropDrag);
+    });
+  });
+}
+
+function onCropMove(e) {
+  if (!cropDrag) return;
+  const { corner, startX, startY, crop, rect, clip } = cropDrag;
+  const dx = (e.clientX - startX) / rect.width;
+  const dy = (e.clientY - startY) / rect.height;
+  const next = Object.assign({}, crop);
+  const min = 0.05;
+  if (corner.includes('l')) next.l = clamp(crop.l + dx, 0, 1 - crop.r - min);
+  if (corner.includes('r')) next.r = clamp(crop.r - dx, 0, 1 - crop.l - min);
+  if (corner.includes('t')) next.t = clamp(crop.t + dy, 0, 1 - crop.b - min);
+  if (corner.includes('b')) next.b = clamp(crop.b - dy, 0, 1 - crop.t - min);
+  clip.crop = next;
+  clip.cropRatio = 0;                        // free-form once dragged
+  renderFrame(t);
+  showCropOverlay(clip);
+}
+
+function endCropDrag() {
+  if (!cropDrag) return;
+  window.removeEventListener('pointermove', onCropMove);
+  window.removeEventListener('pointerup', endCropDrag);
+  document.body.classList.remove('cropping');
+  cropDrag = null;
+  pushHistory();
+  renderPanel();
 }
 
 function stickersPanel() {
@@ -6232,6 +6427,7 @@ function hideAdOverlays() {
 function boot() {
   AI.load();
   LAYOUT.load();
+  wireCropOverlay();
   loadWatermark();
   PWA.init();
   REF.paint();
