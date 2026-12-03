@@ -108,7 +108,7 @@ body.focus .side,body.focus .splitter{display:none}
 .panelbody{flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
 .center{display:flex;flex-direction:column;min-height:0;min-width:0;gap:8px}
 .stagewrap{flex:1 1 auto;min-height:0;background:var(--stage);border:1px solid var(--line);border-radius:12px;display:grid;place-items:center;position:relative;overflow:hidden;box-shadow:var(--shadow)}
-#stage{background:#000;outline:1px solid rgba(255,255,255,.10);border-radius:6px;box-shadow:0 12px 40px rgba(0,0,0,.65);touch-action:none;max-width:100%;max-height:100%}
+#stage{background:#000;outline:1px solid rgba(255,255,255,.10);border-radius:6px;box-shadow:0 12px 40px rgba(0,0,0,.65);touch-action:pan-y;max-width:100%;max-height:100%}
 .badge{position:absolute;top:10px;left:10px;font-size:11px;font-weight:700;letter-spacing:.5px;color:#c9cede;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);padding:3px 9px;border-radius:20px}
 
 /* --------------------------------------------------------------- transport */
@@ -362,10 +362,17 @@ body.hasadstrip #home{padding-bottom:52px}
 /* ------------------------------------------------------------- scrolling */
 #home,.panelbody,#tlScroll,.mobiletools,.mobiletools .panelbody,.projgrid,.filegrid{
   -webkit-overflow-scrolling:touch;
-  overscroll-behavior:contain;
+  /* chain to the page instead of trapping the gesture — a panel that cannot
+     scroll should hand the swipe up, not swallow it */
+  overscroll-behavior:auto;
 }
 #home{scroll-behavior:smooth}
-.panelbody{overscroll-behavior-y:contain}
+.panelbody{overscroll-behavior-y:auto}
+
+/* --------------------------------------------------- scroll passes through */
+.stagewrap,.main,.center,.transport,.tlbar,.mobiletools{ touch-action:pan-y; }
+/* only these keep the gesture: they are real drag targets */
+.clip,.splitter,.tlhandle,.stagewrap canvas.dragging{ touch-action:none; }
 
 /* dark polish */
 ::-webkit-scrollbar{width:10px;height:10px}
