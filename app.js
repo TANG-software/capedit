@@ -3977,6 +3977,68 @@ function makeFFT(n) {
   };
 }
 
+/* The pass spectral subtraction cannot do: it leaves a residual hiss because it
+   only subtracts a fraction of each bin. This cleans up what is left.
+   1. a high-pass at 90 Hz — kills mains hum, rumble and the low tail of echo
+   2. a gated downward expander — pulls the noise between words down without
+      chopping the words themselves (hysteresis + slow release, so no pumping) */
+function postDenoise(x, sampleRate, opts) {
+  const sr = sampleRate || 48000;
+  const o = opts || {};
+  const hpHz = o.highpass == null ? 90 : o.highpass;
+  const maxCut = o.maxCut == null ? 0.14 : o.maxCut;   // ~-17 dB in the pauses
+  const out = new Float32Array(x.length);
+
+  // --- biquad high-pass (RBJ), Q = 0.707
+  const w0 = (2 * Math.PI * hpHz) / sr;
+  const cos0 = Math.cos(w0),
+    alpha = Math.sin(w0) / (2 * Math.SQRT1_2);
+  const b0 = (1 + cos0) / 2,
+    b1 = -(1 + cos0),
+    b2 = (1 + cos0) / 2;
+  const a0 = 1 + alpha,
+    a1 = -2 * cos0,
+    a2 = 1 - alpha;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const xn = x[i];
+    const yn = (b0 * xn + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+    x2 = x1; x1 = xn; y2 = y1; y1 = yn;
+    out[i] = yn;
+  }
+
+  // --- envelope and gate
+  const win = Math.max(1, Math.round(sr * 0.02));
+  const frames = Math.max(1, Math.floor(out.length / win));
+  const rms = new Float32Array(frames);
+  for (let f = 0; f < frames; f++) {
+    let s = 0;
+    for (let i = f * win; i < (f + 1) * win && i < out.length; i++) s += out[i] * out[i];
+    rms[f] = Math.sqrt(s / win);
+  }
+  const sorted = Array.prototype.slice.call(rms).sort((p, q) => p - q);
+  const floor = sorted[Math.floor(frames * 0.1)] || 0.0005;
+  const open = Math.max(floor * 3.2, 0.0035);
+  const close = open * 0.62;
+
+  const atk = Math.exp(-1 / (sr * 0.005));
+  const rel = Math.exp(-1 / (sr * 0.12));
+  let g = 1;
+  let gateOpen = false;
+  for (let f = 0; f < frames; f++) {
+    const level = rms[f];
+    if (!gateOpen && level > open) gateOpen = true;
+    else if (gateOpen && level < close) gateOpen = false;
+    const target = gateOpen ? 1 : maxCut;
+    for (let i = f * win; i < (f + 1) * win && i < out.length; i++) {
+      const k = target > g ? atk : rel;
+      g = k * g + (1 - k) * target;
+      out[i] *= g;
+    }
+  }
+  return out;
+}
+
 function spectralDenoise(x, strength) {
   const N = 1024,
     H = 256,
@@ -4083,7 +4145,8 @@ async function denoiseClip(clip, strength, onNote) {
   const { audio } = await audioFromClip(clip, onNote);
   if (onNote) onNote('estimating the noise floor\u2026');
   await new Promise((r) => setTimeout(r, 30));
-  const clean = spectralDenoise(audio, strength);
+  const reduced = spectralDenoise(audio, strength);
+  const clean = postDenoise(reduced, 16000, { maxCut: 0.12 });
   const before = rmsOf(audio);
   const after = rmsOf(clean);
   installCleanAudio(clip, clean);
@@ -4176,7 +4239,9 @@ async function rnnoiseDenoise(clip, onNote) {
     M._free(inPtr);
     M._free(outPtr);
   }
-  return out;
+  // RNNoise is a speech model: it leaves hiss in the gaps, so finish with the
+  // high-pass and gate
+  return postDenoise(out, 48000, { maxCut: 0.10 });
 }
 
 /* ------------------------------------------------------- studio noise removal
@@ -4236,7 +4301,12 @@ async function denoiseStudio(clip, strength, onProgress) {
   if (!res.ok) throw new Error('could not fetch the cleaned file');
   const blob = await res.blob();
   const buf = await decodeBlobAudio(blob);
-  return trimMix16k(buf, 0, buf.duration, 1);
+  // the service leaves a residual floor too, so finish it on the device
+  const ch = buf.getChannelData(0);
+  const polished = postDenoise(Float32Array.from(ch), buf.sampleRate, { maxCut: 0.12 });
+  const outBuf = new AudioBuffer({ length: polished.length, sampleRate: buf.sampleRate, numberOfChannels: 1 });
+  outBuf.copyToChannel(polished, 0);
+  return trimMix16k(outBuf, 0, outBuf.duration, 1);
 }
 
 function removeCleanAudio(clip) {
