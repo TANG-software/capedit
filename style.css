@@ -28,8 +28,10 @@ button{cursor:pointer;border:0;background:none}
 [hidden]{display:none !important}
 body.editing #home{display:none}
 body:not(.editing) .app{display:none}
-.homebar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:0 18px;height:56px;background:var(--panel);border-bottom:1px solid var(--line)}
-.storebadge{font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:4px 10px}
+.homebar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:0 18px;height:56px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:nowrap;min-width:0;overflow:hidden}
+.homebar .brand{flex:0 0 auto}
+.homebar .spacer{flex:1 1 auto;min-width:0}
+.storebadge{font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:4px 10px;white-space:nowrap;flex:0 0 auto}
 .homebody{max-width:1180px;margin:0 auto;padding:22px 18px 60px;display:flex;flex-direction:column;gap:30px}
 .hsec{display:flex;flex-direction:column;gap:12px}
 .hhead{display:flex;align-items:baseline;gap:10px}
@@ -74,7 +76,7 @@ body:not(.editing) .app{display:none}
 .projname:hover{border-color:var(--line)}
 .projname:focus{outline:none;border-color:var(--acc);background:var(--panel3)}
 .spacer{flex:1}
-.tb{height:34px;padding:0 12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--txt);display:inline-flex;align-items:center;gap:6px}
+.tb{height:34px;padding:0 12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--txt);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:0 0 auto}
 .tb:hover{background:var(--panel3)}
 .tb.ico{width:34px;padding:0;justify-content:center;font-size:15px}
 .tb.primary{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-color:transparent}
@@ -330,6 +332,14 @@ body.hasadstrip #home{padding-bottom:52px}
   .stagewrap{min-height:150px}
   .timeline{grid-area:tl}
   .projname{max-width:130px}
+}
+@media (max-width:760px){
+  .homebar{overflow-x:auto;overflow-y:hidden;padding:0 12px;gap:7px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .homebar::-webkit-scrollbar{display:none}
+  .homebar .spacer{flex:0 0 0}
+  .storebadge{display:none}
+  .tb{height:32px;padding:0 10px;font-size:12px}
+  #btnInvite{font-size:11.5px;padding:0 9px}
 }
 @media (max-width:520px){
   .brand span{display:none}

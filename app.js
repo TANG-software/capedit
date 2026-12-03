@@ -4507,7 +4507,7 @@ function wire() {
     });
   const db = $('#btnDrive');
   if (db) {
-    if (!DRIVE.configured()) db.textContent = 'Drive not configured';
+    if (!DRIVE.configured()) db.hidden = true;
     db.addEventListener('click', () => toggleDrive());
   }
   const pn = $('#projName');
@@ -5245,7 +5245,14 @@ async function toggleDrive() {
     await refreshDrive();
     toast('Google Drive connected');
   } catch (e) {
-    if (btn) btn.textContent = DRIVE.configured() ? 'Connect Google Drive' : 'Drive not configured';
+    if (btn) {
+      if (DRIVE.configured()) {
+        btn.hidden = false;
+        btn.textContent = 'Connect Google Drive';
+      } else {
+        btn.hidden = true;          // nothing to offer until a client id is set
+      }
+    }
     toast(e.message || 'Could not connect');
   }
 }
@@ -5353,9 +5360,12 @@ const REF = {
       if (this.adFree()) {
         const days = Math.max(1, Math.ceil((this.adFreeUntil() - Date.now()) / 86400000));
         b.textContent = 'Ad-free · ' + days + 'd';
+        b.title = 'Ads are off until the counter runs out';
         b.classList.add('on');
       } else {
-        b.textContent = 'Invite 2 friends · 14 days ad-free';
+        const tight = window.innerWidth < 760;
+        b.textContent = tight ? 'Invite · 14d free' : 'Invite 2 friends · 14 days ad-free';
+        b.title = 'Invite 2 friends and ads go away for 14 days';
         b.classList.remove('on');
       }
     }
