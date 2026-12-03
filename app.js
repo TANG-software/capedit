@@ -527,6 +527,7 @@ function addClipFromMedia(mediaId, trackId) {
     fadeOut: 0,
     filter: 'none',
     adj: { b: 1, c: 1, s: 1, h: 0 },
+    keys: {},
     x: 0,
     y: 0,
     scale: 1,
@@ -566,6 +567,7 @@ function addTextClip(str) {
     fadeOut: 0,
     filter: 'none',
     adj: { b: 1, c: 1, s: 1, h: 0 },
+    keys: {},
     x: 0,
     y: 0.28,
     scale: 1,
@@ -960,23 +962,37 @@ function drawVisual(clip, time) {
   if (!sw || !sh) return;
 
   const tr = transitionState(clip, time, W, H);
+  // keyframes: resolve every animatable property at local clip time
+  const lt = time - clip.start;
+  const kv = (p, d) => (window.VitarKeys ? VitarKeys.valueAt(clip, p, lt, d) : d);
+  const kScale = kv('scale', clip.scale);
+  const kx = kv('x', clip.x);
+  const ky = kv('y', clip.y);
+  const krot = kv('rotate', clip.rotate);
+  const kop = kv('opacity', clip.opacity);
   // crop: fractions trimmed from each edge before the cover fit
-  const cr = clip.crop || { l: 0, r: 0, t: 0, b: 0 };
+  const cr0 = clip.crop || { l: 0, r: 0, t: 0, b: 0 };
+  const cr = {
+    l: kv('crop.l', cr0.l || 0),
+    r: kv('crop.r', cr0.r || 0),
+    t: kv('crop.t', cr0.t || 0),
+    b: kv('crop.b', cr0.b || 0),
+  };
   const sx = Math.max(0, sw * (cr.l || 0));
   const sy = Math.max(0, sh * (cr.t || 0));
   const cw = Math.max(8, sw * (1 - (cr.l || 0) - (cr.r || 0)));
   const chh = Math.max(8, sh * (1 - (cr.t || 0) - (cr.b || 0)));
   const fitMode = clip.fit === 'cover' ? 'cover' : 'contain';
   const base = fitMode === 'cover' ? Math.max(W / cw, H / chh) : Math.min(W / cw, H / chh);
-  const cover = base * clip.scale * tr.scale;
+  const cover = base * kScale * tr.scale;
 
   ctx.save();
   applyTransitionPath(tr, W, H);
-  ctx.globalAlpha = clip.opacity * fadeAlpha(clip, time) * tr.alpha;
+  ctx.globalAlpha = kop * fadeAlpha(clip, time) * tr.alpha;
   ctx.globalCompositeOperation = clip.blend && clip.blend !== 'source-over' ? clip.blend : 'source-over';
   ctx.filter = tr.blur ? `blur(${tr.blur.toFixed(1)}px) ${filterStr(clip)}` : filterStr(clip);
-  ctx.translate(W / 2 + clip.x * W + tr.dx, H / 2 + clip.y * H + tr.dy);
-  if (clip.rotate || tr.rotate) ctx.rotate(((clip.rotate + (tr.rotate || 0)) * Math.PI) / 180);
+  ctx.translate(W / 2 + kx * W + tr.dx, H / 2 + ky * H + tr.dy);
+  if (krot || tr.rotate) ctx.rotate(((krot + (tr.rotate || 0)) * Math.PI) / 180);
   if (clip.flipH) ctx.scale(-1, 1);
   const bgm = state.bg || { mode: 'blur' };
   // only the main visual track paints the canvas backdrop — an overlay clip must
@@ -998,8 +1014,8 @@ function drawVisual(clip, time) {
       ctx.globalAlpha = 0.45 * tr.glitch;
       ctx.globalCompositeOperation = 'screen';
       ctx.filter = 'hue-rotate(' + hue + 'deg) saturate(2)';
-      ctx.translate(W / 2 + clip.x * W + tr.dx + ox * tr.glitch, H / 2 + clip.y * H + tr.dy);
-      if (clip.rotate) ctx.rotate((clip.rotate * Math.PI) / 180);
+      ctx.translate(W / 2 + kx * W + tr.dx + ox * tr.glitch, H / 2 + ky * H + tr.dy);
+      if (krot) ctx.rotate((krot * Math.PI) / 180);
       try {
         ctx.drawImage(el, sx, sy, cw, chh, (-cw * cover) / 2, (-chh * cover) / 2, cw * cover, chh * cover);
       } catch (e) {}
@@ -1235,6 +1251,13 @@ function wrapLines(text, maxW) {
 }
 
 function drawText(clip, time) {
+  const _lt = time - clip.start;
+  if (window.VitarKeys && clip.text) {
+    clip.text = Object.assign({}, clip.text, {
+      color: VitarKeys.valueAt(clip, 'text.color', _lt, clip.text.color),
+      size: VitarKeys.valueAt(clip, 'text.size', _lt, clip.text.size),
+    });
+  }
   const W = canvas.width,
     H = canvas.height;
   const scale = W / 1080;
@@ -1961,6 +1984,25 @@ function splitAtPlayhead() {
   right.dur = c.dur - cut;
   if (c.kind !== 'image' && c.kind !== 'text') right.inPoint = c.inPoint + cut * c.speed;
   c.dur = cut;
+  // keyframes are stored in local clip time, so the right half has to be
+  // rebased — otherwise both halves replay the whole animation
+  if (window.VitarKeys && c.keys) {
+    const kf = c.keys;
+    const rightKeys = {};
+    for (const prop of Object.keys(kf)) {
+      const keys = (kf[prop] || []).slice();
+      const at = window.VitarKeys.valueAt(c, prop, cut, c[prop]);
+      const moved = keys
+        .filter((k) => k.t > cut + 0.0001)
+        .map((k) => ({ t: k.t - cut, v: k.v, ease: k.ease }));
+      // a key on the cut line belongs to both halves
+      moved.unshift({ t: 0, v: at, ease: (keys[0] && keys[0].ease) || 'smooth' });
+      rightKeys[prop] = moved;
+      // the left half keeps only what happens before the cut
+      c.keys[prop] = keys.filter((k) => k.t < cut - 0.0001).concat([{ t: cut, v: at, ease: 'smooth' }]);
+    }
+    right.keys = rightKeys;
+  }
   state.clips.push(right);
   selectedId = right.id;
   pushHistory();
@@ -2472,11 +2514,35 @@ function adjustPanel(c) {
       if (!key) return;
       onRange(inp, (v) => (c.adj[key] = v));
     });
-    onRange($('#adjScale'), (v) => (c.scale = v));
-    onRange($('#adjX'), (v) => (c.x = v));
-    onRange($('#adjY'), (v) => (c.y = v));
-    onRange($('#adjRot'), (v) => (c.rotate = v));
-    onRange($('#adjOp'), (v) => (c.opacity = v));
+    const setProp = (prop, v) => {
+      const lt = t - c.start;
+      if (window.VitarKeys && VitarKeys.keyIndexAt(c, prop, lt) >= 0) VitarKeys.addKey(c, prop, lt, v);
+      else c[prop] = v;
+    };
+    onRange($('#adjScale'), (v) => setProp('scale', v));
+    onRange($('#adjX'), (v) => setProp('x', v));
+    onRange($('#adjY'), (v) => setProp('y', v));
+    onRange($('#adjRot'), (v) => setProp('rotate', v));
+    onRange($('#adjOp'), (v) => setProp('opacity', v));
+
+    // keyframe editor for this clip
+    const kfHost = $('#kfHost');
+    if (kfHost && window.VitarKeysUI && (c.kind === 'video' || c.kind === 'image' || c.kind === 'text' || c.kind === 'sticker')) {
+      kfHost.innerHTML = '';
+      VitarKeysUI.mount(kfHost, c, [
+        { key: 'scale', label: 'Scale', min: 0.2, max: 3, step: 0.01 },
+        { key: 'x', label: 'X', min: -0.5, max: 0.5, step: 0.01 },
+        { key: 'y', label: 'Y', min: -0.5, max: 0.5, step: 0.01 },
+        { key: 'rotate', label: 'Rotate', min: -180, max: 180, step: 1 },
+        { key: 'opacity', label: 'Opacity', min: 0, max: 1, step: 0.01 },
+      ], {
+        getTime: () => Math.max(0, Math.min(c.dur, t - c.start)),
+        onChange: () => {
+          renderFrame(t);
+          pushHistory();
+        },
+      });
+    }
     const pip = $('#mkPip');
     if (pip) pip.addEventListener('click', makePiP);
     const srcDur = (media[c.mediaId] && media[c.mediaId].duration) || 600;
@@ -2580,6 +2646,8 @@ function adjustPanel(c) {
       ? `<div class="btnrow"><button class="btn" id="mkPip">Make picture-in-picture</button></div>`
       : ''
   }
+  <div class="lbl">Keyframes</div>
+  <div id="kfHost"></div>
   <div class="lbl">Trim</div>
   <div class="row2">
     <label class="minifield"><span>In</span><input id="trIn" type="number" step="0.1" min="0" value="${(c.inPoint || 0).toFixed(2)}"></label>
