@@ -1331,6 +1331,118 @@ function drawText(clip, time) {
   drawTextString(clip, str2, size, alpha, dy, sc, W, H, dx, rot, blur, glow);
 }
 
+/* Captions: the whole line stays on screen while the word being spoken is
+   highlighted, the way CapCut and Premiere do it. Word timings come from the
+   speech recogniser as [{ w, s, e }] in clip-local seconds. */
+function drawCaptionClip(clip, time) {
+  const W = canvas.width,
+    H = canvas.height;
+  const scale = W / 1080;
+  const txt = clip.text || {};
+  const words = (clip.words || []).filter((w) => w && w.w);
+  if (!words.length) return;
+  const size = (txt.size || 64) * scale;
+  const lt = time - clip.start;
+  const alpha = (clip.opacity == null ? 1 : clip.opacity) * fadeAlpha(clip, time);
+  if (alpha <= 0.01) return;
+
+  // word times arrive absolute from the recogniser on older projects and local
+  // on newer ones; detect which so the highlight lands on the right word
+  const firstS = words[0].s == null ? 0 : words[0].s;
+  const absolute = firstS > 0.02 && Math.abs(firstS - clip.start) < 0.35;
+  const base = absolute ? clip.start : 0;
+  const ws = (w) => (w.s == null ? 0 : w.s - base);
+  const we = (w, s) => (w.e == null ? s + 0.4 : w.e - base);
+
+  // which word is being said right now (-1 when between words)
+  let active = -1;
+  for (let i = 0; i < words.length; i++) {
+    const s = ws(words[i]);
+    const e = we(words[i], s);
+    if (lt >= s - 0.02 && lt < e + 0.02) {
+      active = i;
+      break;
+    }
+  }
+
+  const font = FONTS[txt.font] || FONTS.sans;
+  ctx.save();
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  ctx.font = `700 ${size}px ${font}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+
+  const space = ctx.measureText(' ').width;
+  const maxW = W * 0.86;
+  const lh = size * 1.22;
+
+  // lay the words out, wrapping like the plain text path does
+  const lines = [];
+  let line = [];
+  let lineW = 0;
+  for (const w of words) {
+    const ww = ctx.measureText(w.w).width;
+    if (lineW + ww > maxW && line.length) {
+      lines.push({ words: line, width: lineW });
+      line = [];
+      lineW = 0;
+    }
+    line.push({ w: w.w, width: ww, index: words.indexOf(w) });
+    lineW += ww + space;
+  }
+  if (line.length) lines.push({ words: line, width: lineW - space });
+
+  const totalH = lh * lines.length;
+  const cx = W / 2 + (clip.x || 0) * W;
+  const cy = H / 2 + (clip.y || 0) * H;
+  ctx.translate(cx, cy);
+  if (clip.rotate) ctx.rotate((clip.rotate * Math.PI) / 180);
+  if (clip.scale && clip.scale !== 1) ctx.scale(clip.scale, clip.scale);
+
+  // background plate behind the whole block
+  if (txt.bg && txt.bg !== 'none') {
+    const padX = size * 0.35,
+      padY = size * 0.22;
+    let widest = 0;
+    lines.forEach((l) => (widest = Math.max(widest, l.width)));
+    ctx.fillStyle = txt.bg;
+    roundRect(-widest / 2 - padX, -totalH / 2 - padY, widest + padX * 2, totalH + padY * 2, size * 0.18);
+    ctx.fill();
+  }
+
+  const hlBg = txt.hlBg || '#ffd400';
+  const hlText = txt.hlColor || '#101010';
+
+  lines.forEach((l, li) => {
+    const y = -totalH / 2 + lh / 2 + li * lh;
+    let x = -l.width / 2;
+    for (const word of l.words) {
+      const isActive = word.index === active;
+      if (isActive) {
+        // highlight box behind the spoken word
+        ctx.save();
+        ctx.fillStyle = hlBg;
+        const padX = size * 0.10;
+        roundRect(x - padX, y - lh * 0.44, word.width + padX * 2, lh * 0.88, size * 0.12);
+        ctx.fill();
+        ctx.restore();
+      }
+      if (txt.stroke) {
+        ctx.lineWidth = Math.max(2, size * 0.09);
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.lineJoin = 'round';
+        ctx.strokeText(word.w, x, y);
+      }
+      ctx.fillStyle = isActive ? hlText : txt.color || '#fff';
+      ctx.fillText(word.w, x, y);
+      x += word.width + space;
+    }
+  });
+
+  ctx.restore();
+  ctx.filter = 'none';
+}
+
 function drawTextString(clip, str, size, alpha, dy, sc, W, H, dx, rot, blur, glow) {
   const txt = clip.text;
   ctx.save();
@@ -1530,10 +1642,20 @@ function loop(ts) {
       }
     }
   }
-  syncElements(t, playing);
-  renderFrame(t);
-  updatePlayhead();
-  updateTimeLabel();
+  // one bad frame must not stop the clock — a missing draw function used to
+  // freeze the playhead while the audio kept playing
+  try {
+    syncElements(t, playing);
+    renderFrame(t);
+    updatePlayhead();
+    updateTimeLabel();
+  } catch (err) {
+    if (!loop._warned) {
+      loop._warned = true;
+      console.error('frame error:', err && err.message);
+      toast('A frame failed to draw — playback continues');
+    }
+  }
   needFrame = false;
   if (playing) rafId = requestAnimationFrame(loop);
 }
@@ -4346,7 +4468,11 @@ function applyCaptionSegments(segs, style) {
       opacity: 1,
       flipH: false,
       noise: false,
-      words: sg.words,
+      words: (sg.words || []).map((w) => ({
+        w: w.w,
+        s: (w.s == null ? 0 : w.s) - sg.start,
+        e: (w.e == null ? (w.s || 0) + 0.4 : w.e) - sg.start,
+      })),
       text: {
         str: sg.words.map((w) => w.w).join(' '),
         size: st.size || 54,
