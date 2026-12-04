@@ -153,6 +153,19 @@ while it loaded from `127.0.0.1`. If the live site cannot be reached within 9 se
 or the main frame fails, it falls back to the bundled copy in `assets/www`, which still
 works offline with no ads.
 
+## Auto-reframe (face tracking)
+
+`facecrop/` is a Python package that finds the face with YuNet and follows it with
+a 478-point mesh, emitting a **camera path** as JSON — one crop window and roll angle
+per frame. `facecrop/service.py` wraps it as an HTTP endpoint.
+
+The browser never uploads video for this: it posts the clip once, gets the path back,
+and applies it as a static crop plus **keyframes** on x, y, scale and rotate. The
+original footage is untouched and the move exports with the video.
+
+Deploy the service next to the denoise one, point `FACECROP_URL` at it, and the
+**Auto-reframe this clip** button in the Crop panel starts working.
+
 ## Export, watermark and sharing
 
 Export opens a dialog: resolution, format, quality, and **Add the VE watermark** —

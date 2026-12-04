@@ -3277,6 +3277,78 @@ function cropToRatio(clip, r) {
   clip.cropRatio = r;
 }
 
+/* ------------------------------------------------------- auto-reframe (faces)
+   The camera path comes back from the facecrop service as one window per frame
+   in source pixels. It is applied as a static crop plus keyframes, so the clip
+   follows the face without the footage ever being re-encoded. */
+
+function median(arr) {
+  const s = arr.slice().sort((p, q) => p - q);
+  return s[Math.floor(s.length / 2)];
+}
+
+function applyFacePath(clip, path) {
+  const frames = (path && path.frames) || [];
+  if (!frames.length) return false;
+  const src = (path.source && path.source.width) || (media[clip.mediaId] || {}).w || 1080;
+  const srcH = (path.source && path.source.height) || (media[clip.mediaId] || {}).h || 1920;
+
+  const wMed = median(frames.map((f) => f.w));
+  const hMed = median(frames.map((f) => f.h));
+  const cxMed = median(frames.map((f) => f.x + f.w / 2));
+  const cyMed = median(frames.map((f) => f.y + f.h / 2));
+
+  // the static part: the crop window that holds most of the move
+  clip.crop = {
+    l: clamp((cxMed - wMed / 2) / src, 0, 0.45),
+    r: clamp(1 - (cxMed + wMed / 2) / src, 0, 0.45),
+    t: clamp((cyMed - hMed / 2) / srcH, 0, 0.45),
+    b: clamp(1 - (cyMed + hMed / 2) / srcH, 0, 0.45),
+  };
+  clip.cropRatio = wMed / hMed;
+
+  // the moving part: where the window goes, how much it zooms, how far it rolls
+  const step = Math.max(1, Math.round(frames.length / Math.max(8, Math.round(clip.dur * 6))));
+  const xs = [];
+  const ys = [];
+  const scs = [];
+  const rots = [];
+  for (let i = 0; i < frames.length; i += step) {
+    const f = frames[i];
+    const tLocal = clamp((f.time || 0) * (clip.speed || 1), 0, clip.dur);
+    const dx = (f.x + f.w / 2 - cxMed) / src;
+    const dy = (f.y + f.h / 2 - cyMed) / srcH;
+    const sc = clamp(hMed / Math.max(1, f.h), 0.75, 1.5);
+    xs.push({ t: tLocal, v: +dx.toFixed(4), ease: 'smooth' });
+    ys.push({ t: tLocal, v: +dy.toFixed(4), ease: 'smooth' });
+    scs.push({ t: tLocal, v: +sc.toFixed(3), ease: 'smooth' });
+    if (f.roll != null) rots.push({ t: tLocal, v: +(+f.roll).toFixed(2), ease: 'smooth' });
+  }
+  clip.keys = clip.keys || {};
+  clip.keys.x = xs;
+  clip.keys.y = ys;
+  clip.keys.scale = scs;
+  if (rots.length) clip.keys.rotate = rots;
+  clip.faceTrack = { frames: frames.length, detected: path.detected_frames || 0 };
+  return true;
+}
+
+async function autoReframe(clip) {
+  const m = media[clip.mediaId];
+  if (!m || !m.blob) throw new Error('That clip has no media to analyse');
+  const fd = new FormData();
+  fd.append('file', new File([m.blob], m.name || 'clip', { type: m.blob.type || 'video/mp4' }));
+  fd.append('aspect', '9:16');
+  fd.append('zoom', '3.2');
+  fd.append('anchor', 'upper-third');
+  const r = await fetch('api/facecrop', { method: 'POST', body: fd });
+  if (!r.ok) throw new Error('the face service is not available');
+  const j = await r.json();
+  if (!j || !j.ok || !j.path) throw new Error(j && j.error ? j.error : 'no camera path came back');
+  if (!applyFacePath(clip, j.path)) throw new Error('the path had no frames');
+  return j.path;
+}
+
 function cropPanel() {
   const c = getClip(selectedId);
   if (!c || (c.kind !== 'video' && c.kind !== 'image')) {
@@ -3317,6 +3389,26 @@ function cropPanel() {
       });
       el.addEventListener('change', () => pushHistory());
     });
+    const au = $('#crAuto');
+    if (au)
+      au.addEventListener('click', async () => {
+        const cc = getClip(selectedId);
+        if (!cc) return;
+        au.disabled = true;
+        au.textContent = 'Analysing faces\u2026';
+        try {
+          const p = await autoReframe(cc);
+          pushHistory();
+          renderAll();
+          showCropOverlay(cc);
+          toast('Following ' + (p.detected_frames || 0) + ' of ' + (p.total_frames || 0) + ' frames');
+        } catch (e) {
+          toast('Auto-reframe failed: ' + (e.message || e));
+        } finally {
+          au.disabled = false;
+          au.textContent = 'Auto-reframe this clip';
+        }
+      });
     const rs = $('#crReset');
     if (rs)
       rs.addEventListener('click', () => {
@@ -3339,7 +3431,10 @@ function cropPanel() {
   <label class="row"><span>Right</span><input id="crR" type="range" min="0" max="0.45" step="0.005" value="${cr.r || 0}"><b>${pct(cr.r)}%</b></label>
   <label class="row"><span>Top</span><input id="crT" type="range" min="0" max="0.45" step="0.005" value="${cr.t || 0}"><b>${pct(cr.t)}%</b></label>
   <label class="row"><span>Bottom</span><input id="crB" type="range" min="0" max="0.45" step="0.005" value="${cr.b || 0}"><b>${pct(cr.b)}%</b></label>
-  <div class="btnrow"><button class="btn" id="crReset">Reset crop</button></div>`;
+  <div class="btnrow"><button class="btn" id="crReset">Reset crop</button></div>
+  <div class="lbl">Follow the face</div>
+  <p class="hint">Crops to the subject and drives the camera with it — the effect Shorts and Reels use.</p>
+  <div class="btnrow"><button class="btn primary" id="crAuto">Auto-reframe this clip</button></div>`;
 }
 
 /* ---- the draggable box on the preview ---- */

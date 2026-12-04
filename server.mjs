@@ -110,6 +110,30 @@ export function createApp() {
       return res.end(JSON.stringify({ count: INVITES.get(code) || 0 }));
     }
 
+    if (pathname === '/api/facecrop') {
+      // proxy to the facecrop service; the response is a camera path, not a video
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', async () => {
+        const body = Buffer.concat(chunks);
+        try {
+          const target = (process.env.FACECROP_URL || 'http://127.0.0.1:8001') + '/facecrop';
+          const up = await fetch(target, {
+            method: 'POST',
+            headers: { 'content-type': req.headers['content-type'] || 'application/octet-stream' },
+            body,
+          });
+          const text = await up.text();
+          res.writeHead(up.status, { 'Content-Type': 'application/json' });
+          res.end(text);
+        } catch (e) {
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: 'facecrop service unreachable' }));
+        }
+      });
+      return;
+    }
+
     if (pathname === '/api/transcribe') {
       if (req.method === 'GET' || req.method === 'HEAD') {
         return handleTranscribe(new Request('http://local/api/transcribe', { method: req.method }), process.env)
