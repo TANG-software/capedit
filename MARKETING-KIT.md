@@ -94,3 +94,70 @@ on-device captions work.
 - Do not ask for upvotes anywhere. It gets the post removed and the account banned.
 - Do not claim "best editor in the world". Claim what is true: free, private,
   offline, no watermark.
+
+---
+
+# Discord launch — video editors server
+
+**Read #rules and the pinned "BEFORE YOU POST — ROLES & RULES" message first.** Most
+servers like this one restrict self-promo to a single channel, once, and some require
+you to pick a tag. Posting the same text in several servers on the same day gets you
+kicked.
+
+**Know the room:** #editor-ads in a 155k editor server is full of editors selling
+their own services. They are not your buyer — but they are the people who get asked
+"what do you edit with?", so pitch it as a tool for their workflow, not as a job ad.
+
+## Main post
+
+> **I built a free browser video editor — no watermark, no signup, works offline**
+>
+> I'm 14 and I built this after school because every free editor either watermarks the
+> export or makes you sign up for an account. It runs in a browser tab, nothing to install.
+>
+> What it actually does:
+> • Multi-track timeline with filmstrips and waveforms
+> • Auto captions with word-level highlighting you can edit — runs on your device, nothing uploaded
+> • 40 transitions, picture-in-picture, crop with draggable corners
+> • Face-tracking auto-reframe, the camera-lock effect Shorts use
+> • Noise removal, 1080p export, no watermark
+>
+> Free, and it stays free. Everything stays on your device — no account, no upload, works offline.
+>
+> 🔗 https://tang-software.github.io/capedit/
+>
+> Happy to hear what's missing. I'm actively building it.
+
+## Short version (for servers that dislike walls of text)
+
+> **Free browser video editor — no watermark, no signup, works offline**
+> Multi-track timeline, auto captions with word-level highlighting, 40 transitions,
+> picture-in-picture, face-tracking auto-reframe. Runs in a tab, nothing to install,
+> nothing uploaded. https://tang-software.github.io/capedit/
+
+## One-liner (for #general or a link drop)
+
+> Made a free browser video editor — no watermark, no signup, works offline:
+> https://tang-software.github.io/capedit/
+
+## Replies you will get, and what to say
+
+**"Is it really free / what's the catch?"**
+> No catch and no account. No watermark, no export limit. There are small ads on the
+> home screen, and you can turn them off for 14 days by inviting two friends. That is
+> the whole business model.
+
+**"How is this different from CapCut?"**
+> It runs in the browser, so there's nothing to install, it works offline, and nothing
+> you import is uploaded. CapCut is more powerful — it has a stock library and a plugin
+> store I can't match. Mine is faster to open and private.
+
+**"Does it do 4K?"**
+> 1080p today. 4K depends on the device; it's on the list.
+
+**"Can I use it for client work?"**
+> Yes. No watermark, no attribution required, no licence fee.
+
+**"It's slow / it broke"**
+> Tell me what device and what you were doing and I'll fix it — I'm the only developer,
+> so it goes straight to me.
