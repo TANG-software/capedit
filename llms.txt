@@ -11,6 +11,7 @@ Drive if they choose to connect it.
 ## Key pages
 
 - [Editor](https://tang-software.github.io/capedit/): the application itself
+- [What is Vitar Edit](https://tang-software.github.io/capedit/what-is-vitar-edit.html): the direct answers — who built it, what it does, what it costs
 - [About](https://tang-software.github.io/capedit/about.html): who built it and why
 - [Privacy](https://tang-software.github.io/capedit/privacy.html): what is and is not collected
 - [Terms](https://tang-software.github.io/capedit/terms.html): licence and limits

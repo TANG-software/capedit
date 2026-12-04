@@ -1,6 +1,22 @@
 User-agent: *
 Allow: /
 
+# AI answer engines and assistants — the site is meant to be quoted
+User-agent: GPTBot
+Allow: /
+User-agent: OAI-SearchBot
+Allow: /
+User-agent: ChatGPT-User
+Allow: /
+User-agent: PerplexityBot
+Allow: /
+User-agent: Google-Extended
+Allow: /
+User-agent: ClaudeBot
+Allow: /
+User-agent: anthropic-ai
+Allow: /
+
 # AdSense crawler (needed if you ever apply)
 User-agent: Mediapartners-Google
 Allow: /
