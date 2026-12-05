@@ -51,7 +51,16 @@ window.VITAR_CONFIG = {
         width: 300,
         height: 250,
       },
+      /* Two smartlinks. They alternate on every placement so both collect
+         traffic, and every one is labelled "Try this". */
+      smartlinks: [
+        'https://araplhn.org/4/359b2b6dccca1f1b1e2805cdc7d85484',
+        'https://asiafilm.org/4/0dc3f256ec7ff6493ed6070fd47a3fbc',
+      ],
       smartlink: 'https://araplhn.org/4/359b2b6dccca1f1b1e2805cdc7d85484',
+
+      /* stack a native banner directly under the sticky "Try this" strip */
+      nativeStrip: true,
     },
 
     /* Monetag — off now that Adsterra is in. Flip back any time. */

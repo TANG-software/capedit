@@ -5530,6 +5530,7 @@ async function showEditor() {
 }
 
 async function refreshHome() {
+  setTimeout(mountSmartlinkSlots, 60);
   let projects = [];
   let files = [];
   try {
@@ -6305,13 +6306,30 @@ function adCfg() {
   return c;
 }
 
-/* The sticky strip. Ours, so it is always in the same place and always labelled. */
+/* Smartlinks alternate across every placement, so both zones collect traffic. */
+function smartlinkList() {
+  const cfg = (window.VITAR_CONFIG && window.VITAR_CONFIG.ads) || {};
+  const a = cfg.adsterra || {};
+  const list = Array.isArray(a.smartlinks) ? a.smartlinks.filter(Boolean) : [];
+  if (!list.length && (a.smartlink || cfg.direct)) list.push(a.smartlink || cfg.direct);
+  return list;
+}
+
+function smartlinkAt(i) {
+  const list = smartlinkList();
+  if (!list.length) return '';
+  return list[i % list.length];
+}
+
+/* The bottom bar is two separate things stacked: a "Try this" strip on top that
+   goes to a smartlink, and the native banner underneath with its own click
+   target. They must never overlap, or a tap on one would fire the other. */
 function renderAdStrip() {
   const cfg = adCfg();
   const strip = $('#adStrip');
   if (!strip) return;
-  const target = cfg && (cfg.direct || (cfg.adsterra && cfg.adsterra.smartlink));
-  if (!cfg || !target) {
+  const links = smartlinkList();
+  if (!cfg || !links.length) {
     strip.hidden = true;
     document.body.classList.remove('hasadstrip');
     return;
@@ -6321,27 +6339,65 @@ function renderAdStrip() {
     document.body.classList.remove('hasadstrip');
     return;
   }
-  strip.innerHTML = `<span class="adtag">Ad</span>
-    <a class="adtxt" href="${target}" target="_blank" rel="noopener sponsored nofollow">Sponsored — tap to see the offer</a>
-    <button class="adx" id="adStripX" title="Hide">×</button>`;
+  const url = smartlinkAt(0);
+  strip.innerHTML =
+    `<a class="adtry" href="${url}" target="_blank" rel="noopener sponsored nofollow">
+       <span class="adtag">AD</span>
+       <span class="adtrytext">Try this</span>
+       <span class="adtryarrow">›</span>
+     </a>
+     <div class="adbelow">
+       <div id="adStripNative" class="adslot"></div>
+       <button class="adx" id="adStripX" title="Hide">×</button>
+     </div>`;
   strip.hidden = false;
   document.body.classList.add('hasadstrip');
+
   const x = $('#adStripX');
   if (x)
-    x.addEventListener('click', () => {
+    x.addEventListener('click', (e) => {
+      e.stopPropagation();
       strip.hidden = true;
       document.body.classList.remove('hasadstrip');
       try {
         sessionStorage.setItem('vitar.adstrip.closed', '1');
-      } catch (e) {}
+      } catch (e2) {}
     });
+
+  // mount a native unit under the strip when the operator asked for one
+  const ast = (cfg.adsterra || {});
+  if (ast.nativeStrip && ast.native && ast.native.src && ast.native.container) {
+    const host = $('#adStripNative');
+    if (host) {
+      const box = document.createElement('div');
+      box.id = ast.native.container + '-strip';
+      host.appendChild(box);
+      const s = document.createElement('script');
+      s.src = ast.native.src;
+      s.async = true;
+      s.setAttribute('data-cfasync', 'false');
+      s.setAttribute('data-vitar-ad', 'native-strip');
+      host.appendChild(s);
+    }
+  }
 }
 
-/* ------------------------------------------------------------------ Adsterra
-   Each unit is a separate switch in config.js. The native banner and the
-   300x250 need a container in the page and, for the banner, a global atOptions
-   that must exist BEFORE its script runs — get that order wrong and the unit
-   renders nothing with no error. */
+/* Inline "Try this" links, so the offer appears in more than one place without
+   ever covering content. Each one takes the next smartlink in the rotation. */
+function mountSmartlinkSlots() {
+  const links = smartlinkList();
+  if (!links.length || !adCfg()) return;
+  $$('[data-smartslot]').forEach((el, i) => {
+    if (el.dataset.done) return;
+    el.dataset.done = '1';
+    const url = smartlinkAt(i + 1);
+    el.innerHTML =
+      `<a class="smartlink" href="${url}" target="_blank" rel="noopener sponsored nofollow">
+         <span class="adtag">AD</span> Try this <span class="sarrow">›</span>
+       </a>`;
+    el.hidden = false;
+  });
+}
 
 function adsterraCfg() {
   const ads = (window.VITAR_CONFIG && window.VITAR_CONFIG.ads) || {};
@@ -6391,9 +6447,6 @@ function loadAdsterra() {
   }
 }
 
-/* An unfilled ad unit leaves its container in the page as an empty box — which
-   reads as a black hole. After a few seconds, any slot with nothing in it is
-   collapsed. */
 /* Adsterra's native container reserves a tall box and paints its cards at the
    bottom of it, which reads as a black hole above the ads. Measure the real
    content and clip the slot to it. */
@@ -6456,6 +6509,7 @@ function initAds() {
   if (!cfg) return;
   renderAdStrip();
   loadAdsterra();
+  mountSmartlinkSlots();
   checkAdFill();
   if (document.querySelector('script[data-vitar-ad]:not([data-retried])')) return;
 

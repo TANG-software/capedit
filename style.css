@@ -250,8 +250,25 @@ ol.steps b{color:var(--txt)}
 .hero p{margin:0 0 12px;color:var(--dim);font-size:13.5px;line-height:1.65}
 .herochips{display:flex;gap:7px;flex-wrap:wrap}
 .herochips span{font-size:11px;font-weight:700;letter-spacing:.02em;color:var(--dim);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 10px}
-#adStrip{position:fixed;left:0;right:0;bottom:0;height:46px;z-index:75;display:flex;align-items:center;gap:10px;
-  padding:0 12px;background:var(--panel);border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+#adStrip{position:fixed;left:0;right:0;bottom:0;z-index:75;display:flex;flex-direction:column;
+  background:var(--panel);border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+/* the strip and the banner are separate rows — nothing overlaps, so a tap only
+   ever hits the one it landed on */
+#adStrip .adtry{display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;text-decoration:none;
+  color:var(--txt);font-weight:800;border-bottom:1px solid var(--line);background:linear-gradient(90deg,#1d2030,#241f3a)}
+#adStrip .adtry:active{filter:brightness(1.2)}
+#adStrip .adtrytext{flex:1 1 auto}
+#adStrip .adtryarrow{color:var(--acc2);font-size:18px;line-height:1}
+#adStrip .adbelow{position:relative;display:flex;align-items:center;min-height:0;padding:0 6px}
+#adStrip .adbelow .adslot{flex:1 1 auto;max-width:100%}
+.smartslot{display:flex;justify-content:flex-start;padding:2px 0 6px}
+.smartslot[hidden]{display:none}
+.smartslot.mid{justify-content:center;padding:10px 0}
+a.smartlink{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:var(--txt);
+  text-decoration:none;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:7px 14px}
+a.smartlink:hover{border-color:var(--acc);color:#fff}
+a.smartlink .adtag{font-size:9px;letter-spacing:.09em;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 4px}
+a.smartlink .sarrow{color:var(--acc2);font-size:15px}
 #adStrip[hidden]{display:none}
 #adStrip .adtag{font-size:9.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);
   border:1px solid var(--line);border-radius:4px;padding:2px 5px;flex:0 0 auto}
