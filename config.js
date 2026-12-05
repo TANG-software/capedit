@@ -61,7 +61,18 @@ window.VITAR_CONFIG = {
 
       /* stack a native banner directly under the sticky "Try this" strip */
       nativeStrip: true,
+
+      /* an ad card inside the media grid, always in the second slot */
+      mediaCard: true,
     },
+
+    /* How often the ad slots rebuild themselves, in seconds.
+       30 is the floor the code will accept. 60 is the safe setting; 120 is the
+       conservative one. Rebuilding an ad generates a fresh impression, so a
+       short interval is exactly what fraud detection looks for — Adsterra and
+       every other network can treat it as invalid traffic and close the account.
+       Leave this at 60 unless your account manager tells you otherwise. */
+    refreshSeconds: 60,
 
     /* Monetag — off now that Adsterra is in. Flip back any time. */
     push: { on: false, src: 'https://5gvci.com/act/files/tag.min.js?z=12404392' },

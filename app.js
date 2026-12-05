@@ -2231,10 +2231,56 @@ function noSel(msg) {
   return `<div class="empty">${msg}</div>`;
 }
 
+/* An ad card that lives inside the media grid, always in the second slot, and
+   scrolls with the tiles like any other item. It is a native unit, so it looks
+   like content rather than a pasted banner. */
+function mediaAdCard() {
+  const cfg = (window.VITAR_CONFIG && window.VITAR_CONFIG.ads) || {};
+  if (!cfg.enabled) return '';
+  if (typeof REF !== 'undefined' && REF.adFree()) return '';
+  const ast = cfg.adsterra || {};
+  if (!ast.on || !ast.mediaCard || !ast.native || !ast.native.src) return '';
+  const id = 'media-ad-' + Date.now();
+  return `<div class="mwrap mad" id="${id}">
+      <div class="mthumb madbody"><div id="adMediaSlot"></div></div>
+      <span class="mik madtag">AD</span>
+      <span class="min">Sponsored</span>
+      <span class="mid">tap to open</span>
+    </div>`;
+}
+
+function spliceAdCard(html, card) {
+  if (!card) return html;
+  // media tiles are top-level .mwrap blocks; put the ad after the first one
+  const parts = html.split('</div>\n      <button class="mpip"');
+  if (parts.length < 2) return card + html;
+  const first = parts[0] + '</div>\n      <button class="mpip"' + parts[1];
+  const rest = parts.slice(2).map((p) => '</div>\n      <button class="mpip"' + p).join('');
+  return first + card + rest;
+}
+
+/* Mount the native script into the media card once the grid exists. */
+function mountMediaAd() {
+  const slot = $('#adMediaSlot');
+  const cfg = (window.VITAR_CONFIG && window.VITAR_CONFIG.ads) || {};
+  const ast = cfg.adsterra || {};
+  if (!slot || !ast.native || !ast.native.src) return;
+  if (slot.dataset.mounted) return;
+  slot.dataset.mounted = '1';
+  const box = document.createElement('div');
+  box.id = ast.native.container + '-media';
+  slot.appendChild(box);
+  const s = document.createElement('script');
+  s.src = ast.native.src;
+  s.async = true;
+  s.setAttribute('data-cfasync', 'false');
+  s.setAttribute('data-vitar-ad', 'native-media');
+  slot.appendChild(s);
+}
+
 function mediaPanel() {
-  const items = Object.values(media)
-    .map(
-      (m) => `<div class="mwrap">
+  const tiles = Object.values(media).map(
+    (m) => `<div class="mwrap">
       <button class="mi" data-mid="${m.id}" title="Add the whole clip">
         ${m.strip ? `<span class="mthumb" style="background-image:url(${m.strip})"></span>` : ''}
         <span class="mik">${m.kind === 'video' ? '▶' : m.kind === 'audio' ? '♪' : '▣'}</span>
@@ -2244,8 +2290,11 @@ function mediaPanel() {
       <button class="mpip" data-pip="${m.id}" title="Add as a picture-in-picture overlay">▣</button>
       ${m.kind === 'image' ? '' : `<button class="mrange" data-range="${m.id}" title="Add just a section">⌗</button>`}
     </div>`
-    )
-    .join('');
+  );
+  // the ad card always reads as the second tile, and scrolls with the rest
+  const card = mediaAdCard();
+  if (card) tiles.splice(Math.min(1, tiles.length), 0, card);
+  const grid = tiles.join('');
   setTimeout(() => {
     if (!$('#btnImport')) return;
     const ls = $('#libSave');
@@ -2263,6 +2312,7 @@ function mediaPanel() {
         );
       })
       .catch(() => {});
+    mountMediaAd();
     $$('[data-range]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); openRange(b.dataset.range); }));
     $$('[data-pip]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); addAsOverlay(b.dataset.pip); }));
     $$('.mi').forEach((b) =>
@@ -2278,7 +2328,7 @@ function mediaPanel() {
       <button class="btn primary" id="btnImport">+ Import media</button>
       <button class="btn" id="btnVoice">Voiceover</button>
     </div>
-    ${items ? `<div class="grid">${items}</div>` : '<div class="empty">No media yet.<br>Import video, photos or music.</div>'}
+    ${grid ? `<div class="grid">${grid}</div>` : '<div class="empty">No media yet.<br>Import video, photos or music.</div>'}
     <div class="btnrow"><button class="btn" id="libSave">Save project on this device</button></div>
     <div id="libList"></div>`;
 }
@@ -6334,9 +6384,16 @@ function renderAdStrip() {
     document.body.classList.remove('hasadstrip');
     return;
   }
-  if (sessionStorage.getItem('vitar.adstrip.closed') === '1') {
+  // dismissed means "not for a while", not "never again"
+  let closedAt = 0;
+  try {
+    closedAt = +sessionStorage.getItem('vitar.adstrip.closedAt') || 0;
+  } catch (e) {}
+  if (closedAt && Date.now() - closedAt < 30000) {
     strip.hidden = true;
     document.body.classList.remove('hasadstrip');
+    clearTimeout(renderAdStrip._t);
+    renderAdStrip._t = setTimeout(renderAdStrip, 30000 - (Date.now() - closedAt) + 200);
     return;
   }
   const url = smartlinkAt(0);
@@ -6360,8 +6417,9 @@ function renderAdStrip() {
       strip.hidden = true;
       document.body.classList.remove('hasadstrip');
       try {
-        sessionStorage.setItem('vitar.adstrip.closed', '1');
+        sessionStorage.setItem('vitar.adstrip.closedAt', String(Date.now()));
       } catch (e2) {}
+      setTimeout(renderAdStrip, 30200);
     });
 
   // mount a native unit under the strip when the operator asked for one
@@ -6504,6 +6562,27 @@ function checkAdFill() {
   setTimeout(run, 15000);
 }
 
+let _adsTimer = 0;
+
+/* Rebuild the ad slots on a timer. This creates fresh impressions, which is why
+   the floor is 30 seconds and the default is 60 — see config.js. */
+function scheduleAdRefresh() {
+  const cfg = adCfg();
+  clearInterval(_adsTimer);
+  if (!cfg) return;
+  const secs = Math.max(30, +(cfg.refreshSeconds || 60));
+  _adsTimer = setInterval(() => {
+    if (document.hidden) return;          // never refresh a page nobody is looking at
+    if (!adCfg()) return;                 // ad-free window, or ads switched off
+    // clear what was mounted, then rebuild
+    document.querySelectorAll('script[data-vitar-ad="native-media"],script[data-vitar-ad="native-strip"]').forEach((s) => s.remove());
+    const m = $('#adMediaSlot');
+    if (m) m.dataset.mounted = '';
+    renderAdStrip();
+    mountMediaAd();
+  }, secs * 1000);
+}
+
 function initAds() {
   const cfg = adCfg();
   if (!cfg) return;
@@ -6511,6 +6590,7 @@ function initAds() {
   loadAdsterra();
   mountSmartlinkSlots();
   checkAdFill();
+  scheduleAdRefresh();
   if (document.querySelector('script[data-vitar-ad]:not([data-retried])')) return;
 
   // push and the in-page banner run everywhere, including inside a project —
